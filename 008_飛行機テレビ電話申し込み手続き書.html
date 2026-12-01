@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>高度1万mの緊急承認！ - 乱気流のハンコ＆テレビ電話 -</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&family=Noto+Serif+JP:wght@700;900&display=swap');
+
+  :root {
+    --bg-sky-top: #0f172a;
+    --bg-sky-bottom: #1e3a8a;
+    --panel-bg: rgba(15, 23, 42, 0.85);
+    --accent-gold: #fbbf24;
+    --stamp-red: #dc2626;
+    --reject-blue: #2563eb;
+    --paper-bg: #fffbeb;
+    --paper-border: #d97706;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #090d16;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  /* 9:16 縦画面コンテナ */
+  #game-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    max-height: 920px;
+    background: linear-gradient(180deg, var(--bg-sky-top) 0%, var(--bg-sky-bottom) 60%, #38bdf8 100%);
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 背景キャンバス（雲・飛行機窓・パーティクル） */
+  #bg-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* エフェクト用キャンバス（ハンコ・紙吹雪・スラッシュ） */
+  #fx-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 50;
+    pointer-events: none;
+  }
+
+  /* 画面揺れアニメーション */
+  @keyframes shake-light {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(-3px, 2px) rotate(-0.5deg); }
+    50% { transform: translate(3px, -2px) rotate(0.5deg); }
+    75% { transform: translate(-2px, -3px) rotate(-0.3deg); }
+  }
+  @keyframes shake-heavy {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    10% { transform: translate(-10px, 8px) rotate(-2deg); }
+    20% { transform: translate(12px, -6px) rotate(2.5deg); }
+    30% { transform: translate(-8px, -10px) rotate(-1.5deg); }
+    40% { transform: translate(10px, 10px) rotate(2deg); }
+    50% { transform: translate(-12px, 4px) rotate(-2.5deg); }
+    60% { transform: translate(8px, -8px) rotate(1.5deg); }
+    70% { transform: translate(-6px, 12px) rotate(-1deg); }
+    80% { transform: translate(10px, -4px) rotate(2deg); }
+    90% { transform: translate(-8px, -6px) rotate(-1.5deg); }
+  }
+  @keyframes stamp-impact {
+    0% { transform: scale(1.04); }
+    50% { transform: scale(0.97); }
+    100% { transform: scale(1); }
+  }
+
+  .shaking-light { animation: shake-light 0.25s infinite; }
+  .shaking-heavy { animation: shake-heavy 0.18s infinite; }
+  .impact { animation: stamp-impact 0.15s ease-out; }
+
+  /* UIレイヤー */
+  #ui-layer {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px 12px 14px;
+  }
+
+  /* 1. 飛行機ステータスバー（上部） */
+  .flight-header {
+    background: var(--panel-bg);
+    border: 2px solid rgba(56, 189, 248, 0.4);
+    border-radius: 14px;
+    padding: 8px 12px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+
+  .flight-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 900;
+    margin-bottom: 4px;
+  }
+
+  .altitude-badge {
+    background: #0284c7;
+    padding: 2px 8px;
+    border-radius: 99px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .score-display {
+    font-size: 16px;
+    color: var(--accent-gold);
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+  }
+
+  /* フライト進行ゲージ */
+  .flight-progress-wrap {
+    position: relative;
+    height: 14px;
+    background: #1e293b;
+    border-radius: 99px;
+    border: 1px solid #475569;
+    margin: 4px 0 6px;
+    overflow: visible;
+  }
+  .flight-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #fbbf24, #ef4444);
+    border-radius: 99px;
+    transition: width 0.1s linear;
+  }
+  .plane-icon {
+    position: absolute;
+    top: -6px;
+    left: 0%;
+    transform: translateX(-50%);
+    font-size: 18px;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,0.8));
+    transition: left 0.1s linear;
+  }
+
+  /* 会社信頼度（HP） */
+  .trust-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .trust-bar-bg {
+    flex: 1;
+    height: 8px;
+    background: #334155;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .trust-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: #22c55e;
+    transition: width 0.2s, background-color 0.2s;
+  }
+
+  /* 2. テレビ電話ウィンドウ（中上部） */
+  .videocall-container {
+    position: relative;
+    margin-top: 8px;
+    background: #0f172a;
+    border: 3px solid #334155;
+    border-radius: 16px;
+    height: 165px;
+    display: flex;
+    overflow: hidden;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+  }
+
+  .videocall-container.alert-border {
+    border-color: #ef4444;
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.7);
+  }
+
+  /* 部下のアバター表示エリア */
+  .caller-avatar-box {
+    position: relative;
+    width: 38%;
+    height: 100%;
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    border-right: 2px solid #334155;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .caller-svg {
+    width: 95px;
+    height: 95px;
+    transition: transform 0.15s;
+  }
+
+  .caller-name-tag {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    right: 6px;
+    background: rgba(0,0,0,0.75);
+    font-size: 10px;
+    font-weight: 900;
+    text-align: center;
+    padding: 2px 4px;
+    border-radius: 6px;
+    color: #e2e8f0;
+  }
+
+  /* 電波状況アイコン */
+  .signal-indicator {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: rgba(0,0,0,0.6);
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  /* セリフ吹き出しエリア */
+  .caller-speech-box {
+    flex: 1;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    background: radial-gradient(circle at top right, #1e293b, #0f172a);
+  }
+
+  .live-badge {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    background: #ef4444;
+    color: white;
+    font-size: 9px;
+    font-weight: 900;
+    padding: 1px 6px;
+    border-radius: 4px;
+    letter-spacing: 1px;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .speech-bubble {
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 12px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1.35;
+    position: relative;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+    margin-top: 10px;
+  }
+  .speech-bubble::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-width: 6px 8px 6px 0;
+    border-style: solid;
+    border-color: transparent #ffffff transparent transparent;
+  }
+
+  /* 電波障害（モザイク・フリーズ）オーバーレイ */
+  .glitch-overlay {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.85),
+      rgba(0, 0, 0, 0.85) 4px,
+      rgba(56, 189, 248, 0.3) 4px,
+      rgba(56, 189, 248, 0.3) 8px
+    );
+    backdrop-filter: blur(8px);
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    cursor: pointer;
+  }
+  .glitch-overlay.active {
+    display: flex;
+  }
+  .reconnect-btn {
+    background: #ef4444;
+    color: #fff;
+    border: 2px solid #fff;
+    padding: 8px 16px;
+    border-radius: 99px;
+    font-weight: 900;
+    font-size: 14px;
+    box-shadow: 0 0 15px #ef4444;
+    animation: bounce 0.6s infinite alternate;
+  }
+  @keyframes bounce { from { transform: scale(0.95); } to { transform: scale(1.08); } }
+
+  /* 乱気流＆警告バナー */
+  .warning-banner {
+    height: 28px;
+    margin: 6px 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .turbulence-alert {
+    background: repeating-linear-gradient(45deg, #dc2626, #dc2626 10px, #991b1b 10px, #991b1b 20px);
+    color: #fff;
+    font-weight: 900;
+    font-size: 13px;
+    padding: 3px 16px;
+    border-radius: 99px;
+    border: 2px solid #fef08a;
+    box-shadow: 0 0 12px rgba(220, 38, 38, 0.9);
+    display: none;
+    letter-spacing: 1px;
+  }
+  .turbulence-alert.active {
+    display: inline-block;
+    animation: pulse 0.4s infinite;
+  }
+
+  .combo-badge {
+    background: linear-gradient(90deg, #f59e0b, #ef4444);
+    color: #fff;
+    font-weight: 900;
+    font-size: 14px;
+    padding: 2px 14px;
+    border-radius: 99px;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 10px rgba(245, 158, 11, 0.8);
+    display: none;
+  }
+  .combo-badge.active {
+    display: inline-block;
+  }
+
+  /* 3. 申し込み手続き書エリア（下部メイン） */
+  .desk-area {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    perspective: 1000px;
+  }
+
+  .document-card {
+    position: relative;
+    width: 94%;
+    height: 92%;
+    max-height: 360px;
+    background: var(--paper-bg);
+    color: #1e293b;
+    border-radius: 12px;
+    border: 3px solid #cbd5e1;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.6), inset 0 0 20px rgba(217, 119, 6, 0.15);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-family: 'Noto Serif JP', serif;
+    transition: transform 0.08s ease-out, opacity 0.15s;
+    will-change: transform;
+  }
+
+  .doc-header {
+    border-bottom: 2px double #334155;
+    padding-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .doc-type {
+    font-size: 11px;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    background: #334155;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  .doc-title {
+    font-size: 18px;
+    font-weight: 900;
+    text-align: center;
+    margin: 6px 0;
+    color: #0f172a;
+    letter-spacing: 1px;
+  }
+
+  .doc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin: 4px 0;
+    background: rgba(255,255,255,0.7);
+  }
+  .doc-table th, .doc-table td {
+    border: 1px solid #94a3b8;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .doc-table th {
+    background: #f1f5f9;
+    width: 30%;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    font-size: 11px;
+    color: #475569;
+  }
+  .doc-amount {
+    font-size: 18px;
+    font-weight: 900;
+    color: #b91c1c;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+  }
+  .doc-note {
+    font-size: 12px;
+    color: #334155;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    line-height: 1.3;
+  }
+
+  /* 押印枠と操作ボタン */
+  .doc-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    gap: 10px;
+  }
+
+  .btn-reject {
+    flex: 1;
+    height: 64px;
+    background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+    border: 3px solid #93c5fd;
+    border-radius: 14px;
+    color: white;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    font-weight: 900;
+    font-size: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 5px 0 #1e3a8a, 0 8px 15px rgba(0,0,0,0.3);
+    cursor: pointer;
+    transition: transform 0.05s;
+  }
+  .btn-reject:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #1e3a8a;
+  }
+
+  /* 社長承認印ターゲット枠 */
+  .stamp-target-area {
+    position: relative;
+    width: 110px;
+    height: 76px;
+    border: 3px dashed #dc2626;
+    border-radius: 12px;
+    background: rgba(254, 226, 226, 0.6);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .stamp-target-label {
+    font-size: 11px;
+    font-weight: 900;
+    color: #dc2626;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    text-align: center;
+    pointer-events: none;
+  }
+  /* 乱気流で動く照準リング */
+  .stamp-reticle {
+    position: absolute;
+    width: 54px;
+    height: 54px;
+    border: 3px solid #dc2626;
+    border-radius: 50%;
+    background: rgba(220, 38, 38, 0.15);
+    pointer-events: none;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 900;
+    color: #dc2626;
+  }
+
+  /* 機内食カートハプニング障害物 */
+  .cart-obstacle {
+    position: absolute;
+    top: 30%;
+    left: -120%;
+    width: 110%;
+    height: 110px;
+    background: linear-gradient(90deg, #94a3b8, #cbd5e1, #94a3b8);
+    border-top: 4px solid #475569;
+    border-bottom: 4px solid #475569;
+    z-index: 35;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 20px;
+    font-weight: 900;
+    color: #0f172a;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.7);
+    pointer-events: none;
+  }
+
+  /* スワイプガイド */
+  .swipe-hint {
+    font-size: 11px;
+    color: rgba(255,255,255,0.8);
+    text-align: center;
+    margin-top: 4px;
+    font-weight: 700;
+  }
+
+  /* タイトル＆リザルトオーバーレイ画面 */
+  .modal-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    background: rgba(9, 13, 22, 0.92);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    text-align: center;
+  }
+  .modal-screen.hidden {
+    display: none;
+  }
+
+  .game-title-box {
+    background: linear-gradient(135deg, #1e3a8a, #0f172a);
+    border: 3px solid var(--accent-gold);
+    border-radius: 20px;
+    padding: 18px 16px;
+    box-shadow: 0 0 30px rgba(251, 191, 36, 0.4);
+    margin-bottom: 16px;
+    width: 100%;
+  }
+  .title-sub {
+    font-size: 12px;
+    color: #38bdf8;
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  .title-main {
+    font-size: 26px;
+    font-weight: 900;
+    color: #fff;
+    line-height: 1.25;
+    margin: 6px 0;
+    text-shadow: 0 3px 0 #b45309;
+  }
+  .title-sub2 {
+    font-size: 13px;
+    color: var(--accent-gold);
+    font-weight: 900;
+  }
+
+  .rules-card {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid #475569;
+    border-radius: 14px;
+    padding: 12px 14px;
+    width: 100%;
+    text-align: left;
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 18px;
+  }
+  .rules-card h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+    color: var(--accent-gold);
+    text-align: center;
+  }
+  .rule-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .rule-icon { font-size: 16px; }
+
+  .btn-start {
+    width: 85%;
+    padding: 16px;
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+    border: 3px solid #fca5a5;
+    border-radius: 99px;
+    color: #fff;
+    font-size: 20px;
+    font-weight: 900;
+    box-shadow: 0 6px 0 #7f1d1d, 0 10px 25px rgba(239, 68, 68, 0.6);
+    cursor: pointer;
+    animation: pulse-btn 1.5s infinite;
+  }
+  @keyframes pulse-btn {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+  }
+  .btn-start:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #7f1d1d;
+  }
+
+  /* リザルト新聞風デザイン */
+  .newspaper-box {
+    background: #f8fafc;
+    color: #0f172a;
+    border: 4px solid #0f172a;
+    border-radius: 8px;
+    padding: 14px;
+    width: 100%;
+    margin-bottom: 16px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+    font-family: 'Noto Serif JP', serif;
+  }
+  .news-header {
+    border-bottom: 3px solid #0f172a;
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .news-headline {
+    font-size: 20px;
+    font-weight: 900;
+    color: #b91c1c;
+    line-height: 1.25;
+    margin: 6px 0;
+    border-bottom: 1px solid #94a3b8;
+    padding-bottom: 6px;
+  }
+  .news-score {
+    font-size: 22px;
+    font-weight: 900;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    color: #0f172a;
+    margin: 6px 0;
+  }
+  .news-highlight {
+    background: #fef2f2;
+    border: 1px dashed #dc2626;
+    padding: 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    text-align: left;
+    margin-top: 8px;
+  }
+
+  /* ポップアップ判定テキスト */
+  .judge-popup {
+    position: absolute;
+    top: 48%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.5);
+    font-size: 32px;
+    font-weight: 900;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0;
+    text-shadow: 0 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+    white-space: nowrap;
+  }
+  @keyframes judge-anim {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+    30% { opacity: 1; transform: translate(-50%, -65%) scale(1.15); }
+    80% { opacity: 1; transform: translate(-50%, -75%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -90%) scale(0.9); }
+  }
+  .judge-show {
+    animation: judge-anim 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <!-- 背景＆エフェクトキャンバス -->
+  <canvas id="bg-canvas"></canvas>
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- 判定テキストポップアップ -->
+  <div id="judge-popup" class="judge-popup">JUST STAMP!</div>
+
+  <!-- 機内食カート障害物 -->
+  <div id="cart-obstacle" class="cart-obstacle">🛒 機内食サービス通過中！ 🍱</div>
+
+  <!-- メインゲームUI -->
+  <div id="ui-layer">
+    <!-- 1. 飛行機ステータス -->
+    <div class="flight-header">
+      <div class="flight-top-row">
+        <div class="altitude-badge">✈️ ALT <span id="alt-text">10,000m</span></div>
+        <div id="phase-text" style="color:#38bdf8;">巡航中</div>
+        <div class="score-display">¥<span id="score-text">0</span></div>
+      </div>
+      <div class="flight-progress-wrap">
+        <div id="flight-bar" class="flight-progress-bar"></div>
+        <div id="plane-icon" class="plane-icon">✈️</div>
+      </div>
+      <div class="trust-row">
+        <span>🏢 会社信頼度</span>
+        <div class="trust-bar-bg">
+          <div id="trust-bar" class="trust-bar-fill"></div>
+        </div>
+        <span id="trust-val">100%</span>
+      </div>
+    </div>
+
+    <!-- 2. テレビ電話ウィンドウ -->
+    <div id="videocall-box" class="videocall-container">
+      <div class="caller-avatar-box">
+        <div class="signal-indicator" id="signal-ui">📶 良好</div>
+        <!-- 動的SVGアバター -->
+        <svg id="caller-svg" class="caller-svg" viewBox="0 0 100 100">
+          <!-- 背景円 -->
+          <circle cx="50" cy="50" r="45" fill="#334155"/>
+          <!-- スーツ -->
+          <path d="M20 95 C20 72, 80 72, 80 95 Z" fill="#1e293b"/>
+          <polygon points="45,75 55,75 52,95 48,95" fill="#dc2626"/>
+          <!-- 顔 -->
+          <circle id="face-base" cx="50" cy="48" r="24" fill="#fed7aa"/>
+          <!-- 髪 -->
+          <path d="M26 45 C26 22, 74 22, 74 45 C74 35, 65 28, 50 28 C35 28, 26 35, 26 45 Z" fill="#0f172a"/>
+          <!-- 眉 -->
+          <path id="brow-l" d="M36 39 Q41 37 45 40" stroke="#0f172a" stroke-width="2.5" fill="none"/>
+          <path id="brow-r" d="M55 40 Q59 37 64 39" stroke="#0f172a" stroke-width="2.5" fill="none"/>
+          <!-- 目 -->
+          <circle id="eye-l" cx="41" cy="46" r="3" fill="#0f172a"/>
+          <circle id="eye-r" cx="59" cy="46" r="3" fill="#0f172a"/>
+          <!-- 口 -->
+          <path id="mouth" d="M43 58 Q50 64 57 58" stroke="#0f172a" stroke-width="2.5" fill="none"/>
+          <!-- 冷や汗（ヤバい時用） -->
+          <path id="sweat-drop" d="M70 36 Q73 42 70 45 Q67 42 70 36 Z" fill="#38bdf8" opacity="0"/>
+        </svg>
+        <div id="caller-name" class="caller-name-tag">田中（経理部長）</div>
+      </div>
+
+      <div class="caller-speech-box">
+        <div class="live-badge">● LIVE CALL</div>
+        <div id="speech-text" class="speech-bubble">社長！至急この書類の承認をお願いします！</div>
+      </div>
+
+      <!-- 電波障害ノイズオーバーレイ -->
+      <div id="glitch-overlay" class="glitch-overlay">
+        <div style="font-size:12px; font-weight:900; color:#38bdf8; margin-bottom:6px;">⚠️ 雲海突入・電波不良 ⚠️</div>
+        <button class="reconnect-btn" id="btn-reconnect">📡 タップで再接続！</button>
+      </div>
+    </div>
+
+    <!-- 乱気流アラート＆コンボ -->
+    <div class="warning-banner">
+      <div id="turbulence-alert" class="turbulence-alert">⚠️ 乱気流発生！ハンコ狙え！ ⚠️</div>
+      <div id="combo-badge" class="combo-badge">🔥 3 COMBO!</div>
+    </div>
+
+    <!-- 3. 申し込み手続き書（書類カード） -->
+    <div class="desk-area" id="desk-area">
+      <div id="document-card" class="document-card">
+        <div>
+          <div class="doc-header">
+            <span class="doc-type" id="doc-category">経費精算書</span>
+            <span style="font-size:11px; color:#64748b; font-weight:700;" id="doc-id">No. 2026-089</span>
+          </div>
+          <div class="doc-title" id="doc-title">海外出張宿泊費の申請</div>
+          <table class="doc-table">
+            <tr>
+              <th>申請者</th>
+              <td id="doc-applicant">営業部 佐藤</td>
+            </tr>
+            <tr>
+              <th>申請金額</th>
+              <td class="doc-amount" id="doc-amount">¥ 45,000</td>
+            </tr>
+            <tr>
+              <th>詳細・理由</th>
+              <td class="doc-note" id="doc-reason">ニューヨーク支社視察ホテル2泊分（領収書添付済）</td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="doc-footer">
+          <button class="btn-reject" id="btn-reject">
+            <span>🗑️ 却下する</span>
+            <span style="font-size:10px; opacity:0.85;">(左スワイプ可)</span>
+          </button>
+          <div class="stamp-target-area" id="stamp-target">
+            <div class="stamp-target-label">社長承認印<br>【タップで押印】</div>
+            <div class="stamp-reticle" id="stamp-reticle">印</div>
+          </div>
+        </div>
+      </div>
+      <div class="swipe-hint">👈 左へスワイプで「却下」 ／ 右の印鑑枠タップで「承認」 👉</div>
+    </div>
+  </div>
+
+  <!-- タイトル画面 -->
+  <div id="title-screen" class="modal-screen">
+    <div class="game-title-box">
+      <div class="title-sub">✈️ 超高速フライト決裁アクション Stamp & Call 📱</div>
+      <div class="title-main">高度1万mの緊急承認！</div>
+      <div class="title-sub2">- 乱気流のハンコ＆テレビ電話 -</div>
+    </div>
+
+    <div class="rules-card">
+      <h3>📋 社長のミッション（制限時間 50秒）</h3>
+      <div class="rule-item">
+        <span class="rule-icon">📱</span>
+        <div><b>テレビ電話を見極めろ！</b><br>書類がまともでも、部下が<b>冷や汗・焦り顔</b>や怪しい発言をしていたら詐欺！電波不良はタップで直せ！</div>
+      </div>
+      <div class="rule-item">
+        <span class="rule-icon">💮</span>
+        <div><b>承認はタップ、却下は左スワイプ！</b><br>正しい書類は右下の<b>赤い印鑑枠をタップ</b>！怪しい書類は<b>左へスワイプ（または却下ボタン）</b>！</div>
+      </div>
+      <div class="rule-item">
+        <span class="rule-icon">🌪️</span>
+        <div><b>乱気流のタイミングを狙え！</b><br>揺れている時は印鑑の照準が動く！中央で押すと<b>JUST STAMP</b>で高得点！</div>
+      </div>
+    </div>
+
+    <button id="btn-start" class="btn-start">✈️ 離陸＆業務開始！</button>
+  </div>
+
+  <!-- リザルト画面 -->
+  <div id="result-screen" class="modal-screen hidden">
+    <div class="newspaper-box">
+      <div class="news-header">
+        <span>日刊ビジネス航空新聞</span>
+        <span>号外・着陸速報</span>
+      </div>
+      <div style="font-size:12px; font-weight:700; color:#475569;">本日の社長評価ランク</div>
+      <div id="result-rank" class="news-headline">伝説の空飛ぶ決裁マシーン</div>
+      <div class="news-score">最終利益: ¥<span id="result-score">0</span></div>
+      <div style="font-size:12px; color:#334155;">
+        承認成功: <b id="stat-ok">0</b>件 ／ 詐欺阻止: <b id="stat-block">0</b>件 ／ ミス: <b id="stat-miss">0</b>件
+      </div>
+      <div class="news-highlight">
+        <div style="font-weight:900; color:#dc2626; margin-bottom:2px;">📰 本日のハイライト（機内記録）</div>
+        <div id="result-highlight">すべての書類を完璧に処理し、定刻通りファーストクラスで着陸した！</div>
+      </div>
+    </div>
+
+    <button id="btn-retry" class="btn-start">🔄 次のフライトへ（もう1回）</button>
+  </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * Web Audio API プロシージャル・サウンドエンジン
+ * 外部ファイル不要でエンジン音、BGM、ハンコ音、シュレッダー音、アラームを生成
+ * ============================================================================
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.isMuted = false;
+    this.bgmTimer = null;
+    this.engineNode = null;
+    this.engineGain = null;
+    this.step = 0;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  // 飛行機のジェットエンジン低音ノイズ
+  startEngine() {
+    if (!this.ctx || this.engineNode) return;
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 110;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.08;
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start();
+
+    this.engineNode = noise;
+    this.engineGain = gain;
+  }
+
+  stopEngine() {
+    if (this.engineNode) {
+      try { this.engineNode.stop(); } catch(e){}
+      this.engineNode = null;
+    }
+  }
+
+  // 緊迫感あるビジネス・フライトBGMシーケンサー
+  startBGM(isPanic = false) {
+    this.stopBGM();
+    const tempo = isPanic ? 115 : 145; // ms per 16th note
+    const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+    const leadNotes = [440, 0, 523.25, 587.33, 659.25, 587.33, 523.25, 392.00];
+
+    this.bgmTimer = setInterval(() => {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+
+      // ベース音
+      const bFreq = bassNotes[this.step % bassNotes.length] * (isPanic ? 1.12 : 1);
+      const oscB = this.ctx.createOscillator();
+      const gainB = this.ctx.createGain();
+      oscB.type = 'triangle';
+      oscB.frequency.setValueAtTime(bFreq, now);
+      gainB.gain.setValueAtTime(0.06, now);
+      gainB.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      oscB.connect(gainB);
+      gainB.connect(this.ctx.destination);
+      oscB.start(now);
+      oscB.stop(now + 0.13);
+
+      // メロディ音
+      const lFreq = leadNotes[this.step % leadNotes.length];
+      if (lFreq > 0 && (this.step % 2 === 0 || isPanic)) {
+        const oscL = this.ctx.createOscillator();
+        const gainL = this.ctx.createGain();
+        oscL.type = 'sine';
+        oscL.frequency.setValueAtTime(lFreq * (isPanic ? 1.12 : 1), now);
+        gainL.gain.setValueAtTime(0.035, now);
+        gainL.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        oscL.connect(gainL);
+        gainL.connect(this.ctx.destination);
+        oscL.start(now);
+        oscL.stop(now + 0.11);
+      }
+
+      this.step++;
+    }, tempo);
+  }
+
+  stopBGM() {
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  // ハンコ押印音「ドンッ！」
+  playStamp(isJust = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 低音インパクト
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+
+    // ジャスト押印時のキラリン音
+    if (isJust) {
+      const chime = this.ctx.createOscillator();
+      const cGain = this.ctx.createGain();
+      chime.type = 'triangle';
+      chime.frequency.setValueAtTime(880, now);
+      chime.frequency.setValueAtTime(1318.5, now + 0.06);
+      cGain.gain.setValueAtTime(0.2, now);
+      cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      chime.connect(cGain);
+      cGain.connect(this.ctx.destination);
+      chime.start(now);
+      chime.stop(now + 0.32);
+    }
+  }
+
+  // 却下シュレッダー音「ガガガッ！」
+  playReject() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.linearRampToValueAtTime(90, now + 0.18);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  // ミス・損害音「ブブー！」
+  playMiss() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.14].forEach(offset => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(115, now + offset);
+      gain.gain.setValueAtTime(0.28, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.13);
+    });
+  }
+
+  // テレビ電話着信・電波回復音
+  playCallBeep() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.setValueAtTime(880, now + 0.05);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  // 乱気流アラーム
+  playAlarm() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.setValueAtTime(587, now + 0.12);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  }
+}
+
+const sound = new SoundEngine();
+
+/**
+ * ============================================================================
+ * 書類＆テレビ電話データベース（ユーモア＆ひっかけ問題満載）
+ * ============================================================================
+ */
+const SCENARIOS = [
+  // --- 正当な書類（承認すべき） ---
+  {
+    cat: '経費精算書', title: '海外出張ホテル宿泊費', app: '営業部 佐藤', amount: '¥ 48,000',
+    reason: 'NY支社視察2泊分（領収書添付済）',
+    caller: '佐藤（営業エース）', mood: 'smile',
+    speech: '社長！商談大成功です！宿泊費の精算お願いします！',
+    valid: true, value: 150000
+  },
+  {
+    cat: '設備投資申請', title: '次世代AIサーバー増設', app: '開発部 鈴木', amount: '¥ 1,200,000',
+    reason: 'アクセス急増に伴う緊急サーバー強化',
+    caller: '鈴木（CTO）', mood: 'serious',
+    speech: '今承認しないとサイトが落ちます！お願いします！',
+    valid: true, value: 300000
+  },
+  {
+    cat: '機内通信申請', title: 'ファーストクラスWi-Fi代', app: '秘書課 高橋', amount: '¥ 2,500',
+    reason: '機内からテレビ電話会議を行うための通信費',
+    caller: '高橋（優秀な秘書）', mood: 'smile',
+    speech: '社長の機内Wi-Fi代です！経費で落ちますので印を！',
+    valid: true, value: 100000
+  },
+  {
+    cat: '人事手続き書', title: '有給休暇取得申請', app: '広報部 伊藤', amount: '¥ 0',
+    reason: '来週金曜日のリフレッシュ休暇申請',
+    caller: '伊藤（広報担当）', mood: 'smile',
+    speech: 'しっかり業務引き継ぎ終わらせました！有給ください！',
+    valid: true, value: 120000
+  },
+  {
+    cat: '契約締結書', title: '大手商社との業務提携', app: '事業開発 渡辺', amount: '¥ 500,000',
+    reason: '年間売上5億円見込みのパートナー契約印紙代',
+    caller: '渡辺（事業部長）', mood: 'smile',
+    speech: 'ついに大手と契約です！社長のハンコで締結完了です！',
+    valid: true, value: 500000
+  },
+  {
+    cat: '福利厚生申請', title: 'オフィス高級コーヒー豆', app: '総務部 山本', amount: '¥ 15,000',
+    reason: '社員の集中力アップのための福利厚生費',
+    caller: '山本（総務）', mood: 'smile',
+    speech: 'みんなの士気が上がってます！承認お願いします！',
+    valid: true, value: 100000
+  },
+
+  // --- 書類自体がヤバい（却下すべき） ---
+  {
+    cat: '特別稟議書', title: '社長の純金銅像建立費', app: '謎の企画室', amount: '¥ 85,000,000',
+    reason: '本社ロビーに等身大の純金製社長像を設置',
+    caller: '田中（経理部長）', mood: 'sweat',
+    speech: 'しゃ、社長の威厳のためにぜひ！…え、いらない？',
+    valid: false, value: 400000,
+    badNews: '「純金の社長像(8500万円)」をうっかり承認し、株主総会で大炎上！'
+  },
+  {
+    cat: '海外送金依頼', title: '謎の石油王への手数料', app: '不明な送信元', amount: '¥ 100,000,000',
+    reason: '「遺産100億円を山分けするための事前手数料」',
+    caller: '自称・石油王の代理人', mood: 'evil',
+    speech: 'フフフ…今ハンコを押せばアナタも大富豪デスヨ…',
+    valid: false, value: 600000,
+    badNews: '「謎の石油王への振込(1億円)」に押印し、典型的な国際詐欺に遭った！'
+  },
+  {
+    cat: '交際費精算', title: '高級キャバクラ豪遊費', app: '営業部 黒田', amount: '¥ 680,000',
+    reason: '「自分自身との大切なミーティング代」',
+    caller: '黒田（問題社員）', mood: 'sweat',
+    speech: 'い、いや〜重要な取引先（俺）との会議でして！ヘヘ！',
+    valid: false, value: 250000,
+    badNews: '社員の「キャバクラ豪遊費(68万円)」を社長印で公式経費にしてしまった！'
+  },
+  {
+    cat: '備品購入申請', title: '開運！宇宙パワーのツボ', app: '総務部 怪しい男', amount: '¥ 3,500,000',
+    reason: '置くだけで株価が10倍になるという謎のツボ',
+    caller: '訪問販売員', mood: 'evil',
+    speech: '今ならなんと350万円！社長、運気上がりますよ〜！',
+    valid: false, value: 350000,
+    badNews: '「宇宙パワーのツボ(350万円)」を機内で衝動買いし、社内に置いた！'
+  },
+
+  // --- ひっかけ！書類はまともだが、テレビ電話の部下が怪しい（却下すべき） ---
+  {
+    cat: '経費精算書', title: '新幹線チケット代精算', app: '経理部 田中', amount: '¥ 28,000',
+    reason: '大阪出張往復グリーン車代（正規料金）',
+    caller: '田中（経理部長）', mood: 'sweat',
+    speech: '（小声）ヤバい…これ私用旅行の分だけどバレないよな…',
+    valid: false, value: 300000,
+    badNews: 'テレビ電話で「私用旅行」と自白していた経理部長のカラ出張を承認してしまった！'
+  },
+  {
+    cat: '備品購入申請', title: 'ノートPC 5台購入申請', app: '情報システム部', amount: '¥ 750,000',
+    reason: '新入社員用の業務用PC一式',
+    caller: '新人 佐々木', mood: 'sweat',
+    speech: 'あ、あの…実は全部ゲーミングPCにして自宅に送っちゃって…',
+    valid: false, value: 350000,
+    badNews: '部下が自宅用に買った「ゲーミングPC 5台」を会社の備品として承認してしまった！'
+  },
+  {
+    cat: '外注費支払書', title: 'Webデザイン制作費', app: 'デザイン室', amount: '¥ 400,000',
+    reason: 'コーポレートサイト改修費',
+    caller: '外注先（偽物）', mood: 'evil',
+    speech: '（ノイズ混じり）…口座番号書き換えておいたぜ…バレる前に押せ…',
+    valid: false, value: 450000,
+    badNews: 'テレビ電話で口座改ざんを呟いていた詐欺師に40万円を振り込んでしまった！'
+  },
+  {
+    cat: '保険加入申請', title: '海外出張旅行保険', app: '総務部 山本', amount: '¥ 12,000',
+    reason: '今回の出張に伴う標準的な損害保険',
+    caller: '山本（焦り顔）', mood: 'sweat',
+    speech: 'すいません！日付間違えて去年の日付になってます！押さないで！',
+    valid: false, value: 200000,
+    badNews: '部下が「押さないで！」と叫んでいるのに勢いで期限切れ保険にハンコを押した！'
+  }
+];
+
+/**
+ * ============================================================================
+ * ゲームメインコントローラー
+ * ============================================================================
+ */
+class FlightApprovalGame {
+  constructor() {
+    this.wrapper = document.getElementById('game-wrapper');
+    this.bgCanvas = document.getElementById('bg-canvas');
+    this.bgCtx = this.bgCanvas.getContext('2d');
+    this.fxCanvas = document.getElementById('fx-canvas');
+    this.fxCtx = this.fxCanvas.getContext('2d');
+
+    // UI要素
+    this.scoreEl = document.getElementById('score-text');
+    this.altEl = document.getElementById('alt-text');
+    this.phaseEl = document.getElementById('phase-text');
+    this.flightBar = document.getElementById('flight-bar');
+    this.planeIcon = document.getElementById('plane-icon');
+    this.trustBar = document.getElementById('trust-bar');
+    this.trustVal = document.getElementById('trust-val');
+
+    this.videocallBox = document.getElementById('videocall-box');
+    this.signalUi = document.getElementById('signal-ui');
+    this.callerName = document.getElementById('caller-name');
+    this.speechText = document.getElementById('speech-text');
+    this.glitchOverlay = document.getElementById('glitch-overlay');
+    this.turbulenceAlert = document.getElementById('turbulence-alert');
+    this.comboBadge = document.getElementById('combo-badge');
+
+    this.docCard = document.getElementById('document-card');
+    this.docCategory = document.getElementById('doc-category');
+    this.docId = document.getElementById('doc-id');
+    this.docTitle = document.getElementById('doc-title');
+    this.docApplicant = document.getElementById('doc-applicant');
+    this.docAmount = document.getElementById('doc-amount');
+    this.docReason = document.getElementById('doc-reason');
+    this.stampTarget = document.getElementById('stamp-target');
+    this.stampReticle = document.getElementById('stamp-reticle');
+    this.cartObstacle = document.getElementById('cart-obstacle');
+    this.judgePopup = document.getElementById('judge-popup');
+
+    // ゲーム状態
+    this.isPlaying = false;
+    this.duration = 50; // 1プレイ50秒
+    this.elapsed = 0;
+    this.score = 0;
+    this.trust = 100;
+    this.combo = 0;
+    this.stats = { ok: 0, block: 0, miss: 0 };
+    this.worstMistake = null;
+
+    this.currentDoc = null;
+    this.docCounter = 101;
+    this.isTurbulence = false;
+    this.isPanicPhase = false;
+    this.isSignalLost = false;
+    this.reticleOffset = { x: 0, y: 0 };
+    this.reticleAngle = 0;
+
+    // キャンバス用アニメーション要素
+    this.clouds = [];
+    this.particles = [];
+    this.stamps = [];
+
+    // スワイプ制御
+    this.touchStartX = 0;
+    this.touchStartY = 0;
+    this.isDragging = false;
+    this.currentDragX = 0;
+
+    this.resizeCanvases();
+    window.addEventListener('resize', () => this.resizeCanvases());
+    this.bindEvents();
+    this.initClouds();
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+
+  resizeCanvases() {
+    const rect = this.wrapper.getBoundingClientRect();
+    this.bgCanvas.width = rect.width;
+    this.bgCanvas.height = rect.height;
+    this.fxCanvas.width = rect.width;
+    this.fxCanvas.height = rect.height;
+  }
+
+  initClouds() {
+    this.clouds = [];
+    for (let i = 0; i < 12; i++) {
+      this.clouds.push({
+        x: Math.random() * this.bgCanvas.width,
+        y: Math.random() * this.bgCanvas.height,
+        w: 60 + Math.random() * 100,
+        h: 25 + Math.random() * 30,
+        speed: 1.5 + Math.random() * 3.5,
+        alpha: 0.1 + Math.random() * 0.25
+      });
+    }
+  }
+
+  bindEvents() {
+    // スタート＆リトライ
+    document.getElementById('btn-start').addEventListener('click', () => this.startGame());
+    document.getElementById('btn-retry').addEventListener('click', () => this.startGame());
+
+    // 電波再接続ボタン
+    this.glitchOverlay.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (this.isSignalLost) {
+        this.fixSignal();
+      }
+    });
+
+    // 却下ボタン
+    document.getElementById('btn-reject').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (!this.isPlaying) return;
+      this.handleDecision(false);
+    });
+
+    // 承認ハンコ枠タップ
+    this.stampTarget.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (!this.isPlaying) return;
+      this.handleDecision(true, e.clientX, e.clientY);
+    });
+
+    // 書類カードのスワイプ操作（左スワイプで却下）
+    this.docCard.addEventListener('pointerdown', (e) => {
+      if (!this.isPlaying) return;
+      this.isDragging = true;
+      this.touchStartX = e.clientX;
+      this.touchStartY = e.clientY;
+      this.currentDragX = 0;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDragging || !this.isPlaying) return;
+      const dx = e.clientX - this.touchStartX;
+      this.currentDragX = dx;
+      // 左方向へのドラッグ視覚フィードバック
+      if (dx < 0) {
+        const rot = dx * 0.05;
+        this.docCard.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!this.isDragging) return;
+      this.isDragging = false;
+      if (this.currentDragX < -75 && this.isPlaying) {
+        // 左スワイプ成立 -> 却下！
+        this.handleDecision(false);
+      } else {
+        this.docCard.style.transform = 'translateX(0px) rotate(0deg)';
+      }
+      this.currentDragX = 0;
+    });
+  }
+
+  startGame() {
+    sound.init();
+    sound.startEngine();
+    sound.startBGM(false);
+
+    document.getElementById('title-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.add('hidden');
+
+    this.isPlaying = true;
+    this.elapsed = 0;
+    this.score = 0;
+    this.trust = 100;
+    this.combo = 0;
+    this.stats = { ok: 0, block: 0, miss: 0 };
+    this.worstMistake = null;
+    this.isTurbulence = false;
+    this.isPanicPhase = false;
+    this.isSignalLost = false;
+    this.stamps = [];
+    this.particles = [];
+
+    this.wrapper.classList.remove('shaking-light', 'shaking-heavy');
+    this.turbulenceAlert.classList.remove('active');
+    this.glitchOverlay.classList.remove('active');
+    this.updateHUD();
+    this.nextDocument();
+
+    this.lastTime = performance.now();
+  }
+
+  // 次の書類＆テレビ電話をセット
+  nextDocument() {
+    // ランダムにシナリオ選出（連続重複防止）
+    let next;
+    do {
+      next = SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)];
+    } while (next === this.currentDoc && SCENARIOS.length > 1);
+    this.currentDoc = next;
+
+    // カードアニメーションリセット
+    this.docCard.style.transition = 'none';
+    this.docCard.style.transform = 'translateY(40px) scale(0.95)';
+    this.docCard.style.opacity = '0.4';
+    requestAnimationFrame(() => {
+      this.docCard.style.transition = 'transform 0.16s ease-out, opacity 0.16s';
+      this.docCard.style.transform = 'translateX(0) translateY(0) scale(1)';
+      this.docCard.style.opacity = '1';
+    });
+
+    // 書類テキスト反映
+    this.docCategory.textContent = next.cat;
+    this.docId.textContent = `No. 2026-${this.docCounter++}`;
+    this.docTitle.textContent = next.title;
+    this.docApplicant.textContent = next.app;
+    this.docAmount.textContent = next.amount;
+    this.docReason.textContent = next.reason;
+
+    // テレビ電話反映
+    this.callerName.textContent = next.caller;
+    this.speechText.textContent = next.speech;
+    this.updateAvatarMood(next.mood);
+
+    // 進行度に応じて電波不良や乱気流の確率アップ
+    const progress = this.elapsed / this.duration;
+    const signalChance = this.isPanicPhase ? 0.45 : (progress > 0.25 ? 0.25 : 0.1);
+    if (Math.random() < signalChance) {
+      this.triggerSignalLost();
+    } else {
+      this.fixSignal(true);
+    }
+
+    // 後半は時々機内食カートが横切る
+    if (progress > 0.35 && Math.random() < 0.22) {
+      this.triggerCartObstacle();
+    }
+  }
+
+  // 部下のアバター表情変化
+  updateAvatarMood(mood) {
+    const browL = document.getElementById('brow-l');
+    const browR = document.getElementById('brow-r');
+    const eyeL = document.getElementById('eye-l');
+    const eyeR = document.getElementById('eye-r');
+    const mouth = document.getElementById('mouth');
+    const sweat = document.getElementById('sweat-drop');
+    const face = document.getElementById('face-base');
+
+    sweat.setAttribute('opacity', '0');
+    face.setAttribute('fill', '#fed7aa');
+    this.videocallBox.classList.remove('alert-border');
+
+    if (mood === 'smile') {
+      browL.setAttribute('d', 'M36 39 Q41 36 45 39');
+      browR.setAttribute('d', 'M55 39 Q59 36 64 39');
+      eyeL.setAttribute('r', '3');
+      eyeR.setAttribute('r', '3');
+      mouth.setAttribute('d', 'M42 57 Q50 65 58 57');
+    } else if (mood === 'serious') {
+      browL.setAttribute('d', 'M36 38 L45 41');
+      browR.setAttribute('d', 'M55 41 L64 38');
+      eyeL.setAttribute('r', '3.2');
+      eyeR.setAttribute('r', '3.2');
+      mouth.setAttribute('d', 'M44 60 L56 60');
+    } else if (mood === 'sweat') {
+      // 焦り・冷や汗（詐欺・ミスサイン）
+      browL.setAttribute('d', 'M36 42 Q41 38 45 37');
+      browR.setAttribute('d', 'M55 37 Q59 38 64 42');
+      eyeL.setAttribute('r', '2.2');
+      eyeR.setAttribute('r', '2.2');
+      mouth.setAttribute('d', 'M43 62 Q50 56 57 62');
+      sweat.setAttribute('opacity', '1');
+      face.setAttribute('fill', '#fde68a');
+    } else if (mood === 'evil') {
+      // 悪巧み顔
+      browL.setAttribute('d', 'M36 37 L46 43');
+      browR.setAttribute('d', 'M54 43 L64 37');
+      eyeL.setAttribute('r', '2.5');
+      eyeR.setAttribute('r', '2.5');
+      mouth.setAttribute('d', 'M41 58 Q50 67 59 56');
+      face.setAttribute('fill', '#e9d5ff');
+    }
+  }
+
+  triggerSignalLost() {
+    this.isSignalLost = true;
+    this.glitchOverlay.classList.add('active');
+    this.signalUi.innerHTML = '⚠️ 圏外';
+    this.signalUi.style.color = '#ef4444';
+  }
+
+  fixSignal(silent = false) {
+    this.isSignalLost = false;
+    this.glitchOverlay.classList.remove('active');
+    this.signalUi.innerHTML = '📶 良好';
+    this.signalUi.style.color = '#4ade80';
+    if (!silent) {
+      sound.playCallBeep();
+    }
+  }
+
+  triggerCartObstacle() {
+    this.cartObstacle.style.transition = 'none';
+    this.cartObstacle.style.left = '-120%';
+    requestAnimationFrame(() => {
+      this.cartObstacle.style.transition = 'left 1.4s linear';
+      this.cartObstacle.style.left = '120%';
+    });
+  }
+
+  // 承認 / 却下の判定処理
+  handleDecision(approved, tapX = null, tapY = null) {
+    if (!this.currentDoc) return;
+    const isCorrect = (approved === this.currentDoc.valid);
+
+    // 画面インパクト演出
+    this.wrapper.classList.remove('impact');
+    void this.wrapper.offsetWidth;
+    this.wrapper.classList.add('impact');
+
+    if (approved) {
+      // 照準のズレ判定（乱気流中はズレが大きいほどJUSTになりにくい）
+      const dist = Math.hypot(this.reticleOffset.x, this.reticleOffset.y);
+      const isJust = dist < 11;
+      sound.playStamp(isJust);
+
+      // ハンコ印影エフェクト追加
+      const rect = this.wrapper.getBoundingClientRect();
+      const sx = tapX ? (tapX - rect.left) : rect.width * 0.75;
+      const sy = tapY ? (tapY - rect.top) : rect.height * 0.82;
+      this.spawnStampEffect(sx, sy, '承認', '#dc2626');
+
+      if (isCorrect) {
+        this.combo++;
+        this.stats.ok++;
+        const bonus = isJust ? 1.5 : 1.0;
+        const gain = Math.round(this.currentDoc.value * bonus * (1 + this.combo * 0.1));
+        this.score += gain;
+        this.trust = Math.min(100, this.trust + 3);
+        this.showJudge(isJust ? `💮 JUST承認! +¥${gain.toLocaleString()}` : `💮 承認OK! +¥${gain.toLocaleString()}`, '#fbbf24');
+        this.spawnParticles(sx, sy, '#fbbf24', 18);
+      } else {
+        // ヤバい書類を承認してしまった！
+        this.combo = 0;
+        this.stats.miss++;
+        sound.playMiss();
+        const loss = this.currentDoc.value;
+        this.score = Math.max(0, this.score - loss);
+        this.trust = Math.max(0, this.trust - 22);
+        this.showJudge(`💀 誤承認! -¥${loss.toLocaleString()}`, '#ef4444');
+        this.spawnParticles(sx, sy, '#ef4444', 25);
+        this.worstMistake = this.currentDoc.badNews || `「${this.currentDoc.title}」を誤って承認してしまった！`;
+      }
+    } else {
+      // 却下アクション
+      sound.playReject();
+      const rect = this.wrapper.getBoundingClientRect();
+      this.spawnStampEffect(rect.width * 0.35, rect.height * 0.78, '却下', '#2563eb');
+
+      // カードを左へ吹き飛ばす
+      this.docCard.style.transition = 'transform 0.18s ease-in, opacity 0.18s';
+      this.docCard.style.transform = 'translateX(-130%) rotate(-20deg)';
+      this.docCard.style.opacity = '0';
+
+      if (isCorrect) {
+        // 詐欺・ミス書類を見事ブロック！
+        this.combo++;
+        this.stats.block++;
+        const gain = Math.round(this.currentDoc.value * (1 + this.combo * 0.1));
+        this.score += gain;
+        this.trust = Math.min(100, this.trust + 4);
+        this.showJudge(`🛡️ 詐欺阻止! +¥${gain.toLocaleString()}`, '#38bdf8');
+        this.spawnParticles(rect.width * 0.35, rect.height * 0.78, '#38bdf8', 20);
+      } else {
+        // 正当な書類を誤って却下！
+        this.combo = 0;
+        this.stats.miss++;
+        sound.playMiss();
+        this.trust = Math.max(0, this.trust - 16);
+        this.showJudge(`💢 正当書類を却下！部下激怒`, '#f97316');
+        if (!this.worstMistake) {
+          this.worstMistake = `急ぎの「${this.currentDoc.title}」を誤って却下し、担当部署が大混乱に陥った！`;
+        }
+      }
+    }
+
+    this.updateHUD();
+
+    // 信頼度0で強制緊急着陸（ゲームオーバー）
+    if (this.trust <= 0) {
+      setTimeout(() => this.finishGame(true), 250);
+      return;
+    }
+
+    setTimeout(() => {
+      if (this.isPlaying) this.nextDocument();
+    }, 150);
+  }
+
+  showJudge(text, color) {
+    this.judgePopup.textContent = text;
+    this.judgePopup.style.color = color;
+    this.judgePopup.classList.remove('judge-show');
+    void this.judgePopup.offsetWidth;
+    this.judgePopup.classList.add('judge-show');
+  }
+
+  spawnStampEffect(x, y, text, color) {
+    this.stamps.push({
+      x, y, text, color,
+      scale: 2.2,
+      alpha: 1.0,
+      rot: (Math.random() - 0.5) * 0.35
+    });
+  }
+
+  spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 7;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        size: 4 + Math.random() * 5,
+        color,
+        alpha: 1
+      });
+    }
+  }
+
+  updateHUD() {
+    this.scoreEl.textContent = this.score.toLocaleString();
+    this.trustBar.style.width = `${this.trust}%`;
+    this.trustVal.textContent = `${this.trust}%`;
+
+    if (this.trust > 50) {
+      this.trustBar.style.backgroundColor = '#22c55e';
+    } else if (this.trust > 25) {
+      this.trustBar.style.backgroundColor = '#f59e0b';
+    } else {
+      this.trustBar.style.backgroundColor = '#ef4444';
+    }
+
+    if (this.combo >= 2) {
+      this.comboBadge.textContent = `🔥 ${this.combo} COMBO!`;
+      this.comboBadge.classList.add('active');
+    } else {
+      this.comboBadge.classList.remove('active');
+    }
+  }
+
+  // メインゲームループ
+  loop(now) {
+    const dt = Math.min(0.1, (now - (this.lastTime || now)) / 1000);
+    this.lastTime = now;
+
+    if (this.isPlaying) {
+      this.elapsed += dt;
+      const progress = Math.min(1, this.elapsed / this.duration);
+
+      // フライト進行度＆高度表示更新
+      this.flightBar.style.width = `${progress * 100}%`;
+      this.planeIcon.style.left = `${progress * 100}%`;
+
+      if (progress < 0.2) {
+        this.altEl.textContent = `${Math.round(2000 + progress * 40000).toLocaleString()}m`;
+        this.phaseEl.textContent = '上昇中';
+        this.phaseEl.style.color = '#38bdf8';
+      } else if (progress < 0.72) {
+        this.altEl.textContent = '10,000m';
+        this.phaseEl.textContent = '成層圏巡航';
+        this.phaseEl.style.color = '#4ade80';
+      } else {
+        // ラストスパート！最終アプローチ・パニックタイム
+        const alt = Math.max(0, Math.round(10000 * (1 - (progress - 0.72) / 0.28)));
+        this.altEl.textContent = `${alt.toLocaleString()}m`;
+        this.phaseEl.textContent = '🔥最終着陸態勢！';
+        this.phaseEl.style.color = '#ef4444';
+
+        if (!this.isPanicPhase) {
+          this.isPanicPhase = true;
+          sound.startBGM(true);
+          sound.playAlarm();
+        }
+      }
+
+      // 乱気流スケジュール制御（周期的＋後半は常時発生）
+      const turbCycle = (this.elapsed % 11);
+      const shouldTurbulence = this.isPanicPhase || (turbCycle > 5.5 && turbCycle < 9.5);
+
+      if (shouldTurbulence && !this.isTurbulence) {
+        this.isTurbulence = true;
+        this.turbulenceAlert.classList.add('active');
+        this.wrapper.classList.add(this.isPanicPhase ? 'shaking-heavy' : 'shaking-light');
+        sound.playAlarm();
+      } else if (!shouldTurbulence && this.isTurbulence) {
+        this.isTurbulence = false;
+        this.turbulenceAlert.classList.remove('active');
+        this.wrapper.classList.remove('shaking-light', 'shaking-heavy');
+      }
+
+      // ハンコ照準レティクルの揺れ計算
+      if (this.isTurbulence) {
+        this.reticleAngle += dt * (this.isPanicPhase ? 9.5 : 6.0);
+        const ampX = this.isPanicPhase ? 26 : 18;
+        const ampY = this.isPanicPhase ? 14 : 9;
+        this.reticleOffset.x = Math.sin(this.reticleAngle) * ampX;
+        this.reticleOffset.y = Math.cos(this.reticleAngle * 1.3) * ampY;
+      } else {
+        this.reticleOffset.x *= 0.85;
+        this.reticleOffset.y *= 0.85;
+      }
+      this.stampReticle.style.transform = `translate(${this.reticleOffset.x}px, ${this.reticleOffset.y}px)`;
+
+      // 時間切れ（目的地到着）
+      if (this.elapsed >= this.duration) {
+        this.finishGame(false);
+      }
+    }
+
+    this.renderBackground(dt);
+    this.renderEffects(dt);
+
+    requestAnimationFrame(this.loop);
+  }
+
+  renderBackground(dt) {
+    const ctx = this.bgCtx;
+    const w = this.bgCanvas.width;
+    const h = this.bgCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // 流れる雲を描画
+    const speedMult = this.isTurbulence ? 3.5 : 1.0;
+    ctx.fillStyle = '#ffffff';
+    this.clouds.forEach(c => {
+      c.x -= c.speed * speedMult * 60 * dt;
+      if (c.x + c.w < 0) {
+        c.x = w + 20;
+        c.y = Math.random() * h * 0.7;
+      }
+      ctx.globalAlpha = c.alpha;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 20);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  renderEffects(dt) {
+    const ctx = this.fxCtx;
+    const w = this.fxCanvas.width;
+    const h = this.fxCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // ハンコ印影アニメーション
+    for (let i = this.stamps.length - 1; i >= 0; i--) {
+      const s = this.stamps[i];
+      s.scale += (1.0 - s.scale) * 0.35;
+      s.alpha -= dt * 1.8;
+      if (s.alpha <= 0) {
+        this.stamps.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.scale(s.scale, s.scale);
+      ctx.globalAlpha = Math.max(0, s.alpha);
+
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = s.color;
+      ctx.font = '900 24px "Noto Serif JP", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(s.text, 0, 2);
+      ctx.restore();
+    }
+
+    // パーティクル（インク飛び散り・紙吹雪）
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.25;
+      p.alpha -= dt * 1.6;
+      if (p.alpha <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  finishGame(bankrupt = false) {
+    this.isPlaying = false;
+    sound.stopBGM();
+    sound.stopEngine();
+    this.wrapper.classList.remove('shaking-light', 'shaking-heavy');
+    this.turbulenceAlert.classList.remove('active');
+
+    const rankEl = document.getElementById('result-rank');
+    const scoreEl = document.getElementById('result-score');
+    const okEl = document.getElementById('stat-ok');
+    const blockEl = document.getElementById('stat-block');
+    const missEl = document.getElementById('stat-miss');
+    const highlightEl = document.getElementById('result-highlight');
+
+    scoreEl.textContent = this.score.toLocaleString();
+    okEl.textContent = this.stats.ok;
+    blockEl.textContent = this.stats.block;
+    missEl.textContent = this.stats.miss;
+
+    if (bankrupt) {
+      rankEl.textContent = '💥 会社破産＆緊急不時着社長';
+      highlightEl.textContent = this.worstMistake || '機内からの乱発押印により会社信頼度がゼロになり、緊急着陸と同時に解任された！';
+    } else if (this.score >= 4500000 && this.stats.miss === 0) {
+      rankEl.textContent = '👑 伝説の空飛ぶ決裁マシーン';
+      highlightEl.textContent = '乱気流の中でも1ミリの狂いなくハンコを押し続け、全詐欺を見破った神社長！株価がストップ高に！';
+    } else if (this.score >= 2500000) {
+      rankEl.textContent = '✈️ 敏腕ファーストクラス社長';
+      highlightEl.textContent = this.worstMistake || '多少の乱気流はものともせず、部下とのテレビ電話を捌ききって無事目的地へ到着した！';
+    } else if (this.score >= 1000000) {
+      rankEl.textContent = '💦 ギリギリ生還した中間管理職風社長';
+      highlightEl.textContent = this.worstMistake || '電波障害と揺れに翻弄されつつも、なんとか会社を存続させて着陸した！';
+    } else {
+      rankEl.textContent = '📉 機内Wi-Fi代すら稼げなかった男';
+      highlightEl.textContent = this.worstMistake || '慎重すぎて書類が全く進まず、出張の意味がほぼなかったと役員会で突っ込まれた！';
+    }
+
+    document.getElementById('result-screen').classList.remove('hidden');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new FlightApprovalGame();
+});
+</script>
+</body>
+</html>
