@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>夏休み！ニワトリのサクランボ狩り</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #87CEEB;
+      font-family: 'Hiragino Maru Gothic ProN', 'Rounded Mplus 1c', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    #ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+    }
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 24px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 2px 2px 0 #ff6b6b, -1px -1px 0 #ff6b6b, 1px -1px 0 #ff6b6b, -1px 1px 0 #ff6b6b;
+    }
+    #sound-btn {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.85);
+      border: 3px solid #ff6b6b;
+      border-radius: 50px;
+      padding: 8px 15px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #ff6b6b;
+      cursor: pointer;
+    }
+    #overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      color: white;
+      padding: 20px;
+      pointer-events: auto;
+    }
+    h1 {
+      font-size: 30px;
+      margin-bottom: 10px;
+      color: #ffeb3b;
+      text-shadow: 3px 3px 0 #d32f2f;
+      line-height: 1.3;
+    }
+    p {
+      font-size: 16px;
+      margin-bottom: 25px;
+      line-height: 1.6;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 12px 20px;
+      border-radius: 15px;
+    }
+    button.start-btn {
+      background: linear-gradient(180deg, #ff7eb3 0%, #ff758c 100%);
+      border: 4px solid #fff;
+      border-radius: 50px;
+      padding: 15px 40px;
+      font-size: 22px;
+      font-weight: bold;
+      color: white;
+      box-shadow: 0 6px 0 #c2185b;
+      cursor: pointer;
+    }
+    button.start-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #c2185b;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui-layer">
+  <div class="hud">
+    <div id="score-display">🍒 0個</div>
+    <button id="sound-btn">🔊 音: ON</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1 id="title-text">🌻夏休み！<br>ニワトリのサクランボ狩り🍒</h1>
+  <p id="desc-text">
+    画面タップでニワトリが羽ばたくよ！<br>
+    🍒 サクランボをたくさん集めよう！<br>
+    🍉 スイカや🐦‍⬛ カラスには気をつけて！
+  </p>
+  <button class="start-btn" id="start-btn">スタート！</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const titleText = document.getElementById('title-text');
+  const descText = document.getElementById('desc-text');
+  const scoreDisplay = document.getElementById('score-display');
+  const soundBtn = document.getElementById('sound-btn');
+
+  // 画面サイズ調整
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- サウンドシステム (Web Audio API) ---
+  let audioCtx = null;
+  let isSoundOn = true;
+  let bgmTimer = null;
+  let bgmStep = 0;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  soundBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    isSoundOn = !isSoundOn;
+    soundBtn.textContent = isSoundOn ? '🔊 音: ON' : '🔇 音: OFF';
+    if (!isSoundOn) stopBGM();
+    else if (gameState === 'PLAYING') startBGM();
+  });
+
+  // 効果音：羽ばたき（コケッ/ポヨン）
+  function playJumpSE() {
+    if (!isSoundOn || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(650, audioCtx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.12);
+  }
+
+  // 効果音：サクランボ取得（キラリン♪）
+  function playCherrySE() {
+    if (!isSoundOn || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    [587.33, 880, 1174.66].forEach((freq, i) => { // レ・ラ・高いレ
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.05);
+      gain.gain.setValueAtTime(0.18, now + i * 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.05 + 0.2);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.05);
+      osc.stop(now + i * 0.05 + 0.2);
+    });
+  }
+
+  // 効果音：ダメージ（ガーン！）
+  function playHitSE() {
+    if (!isSoundOn || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(55, audioCtx.currentTime + 0.4);
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.4);
+  }
+
+  // 夏休み風カントリーBGM（自動演奏ループ）
+  const melody = [
+    523.25, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 0,
+    587.33, 0, 698.46, 880.00, 783.99, 0, 659.25, 0,
+    523.25, 0, 659.25, 783.99, 1046.50, 880.00, 783.99, 659.25,
+    587.33, 659.25, 587.33, 493.88, 523.25, 0, 0, 0
+  ];
+
+  function startBGM() {
+    stopBGM();
+    if (!isSoundOn) return;
+    bgmStep = 0;
+    bgmTimer = setInterval(() => {
+      if (!audioCtx || gameState !== 'PLAYING' || !isSoundOn) return;
+      const freq = melody[bgmStep % melody.length];
+      if (freq > 0) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.16);
+      }
+      bgmStep++;
+    }, 180);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // --- ゲームロジック ---
+  let gameState = 'START'; // START, PLAYING, GAMEOVER
+  let score = 0;
+  let frameCount = 0;
+  let gameSpeed = 4;
+
+  // プレイヤー（ニワトリ）
+  const chicken = {
+    x: 80,
+    y: 200,
+    vy: 0,
+    gravity: 0.45,
+    jumpPower: -8.5,
+    size: 40,
+    rotation: 0
+  };
+
+  let items = [];
+  let particles = [];
+  let clouds = [];
+
+  // 入道雲の初期化
+  for (let i = 0; i < 5; i++) {
+    clouds.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * (canvas.height * 0.6),
+      scale: 0.6 + Math.random() * 0.8,
+      speed: 0.5 + Math.random() * 0.8
+    });
+  }
+
+  function resetGame() {
+    chicken.y = canvas.height * 0.4;
+    chicken.vy = 0;
+    chicken.rotation = 0;
+    items = [];
+    particles = [];
+    score = 0;
+    frameCount = 0;
+    gameSpeed = 4.2;
+    scoreDisplay.textContent = `🍒 0個`;
+  }
+
+  function flap() {
+    if (gameState !== 'PLAYING') return;
+    chicken.vy = chicken.jumpPower;
+    playJumpSE();
+    // 羽根パーティクル
+    for (let i = 0; i < 4; i++) {
+      particles.push({
+        x: chicken.x,
+        y: chicken.y + 10,
+        vx: -2 - Math.random() * 2,
+        vy: (Math.random() - 0.5) * 3,
+        life: 25,
+        text: '🪶',
+        size: 16
+      });
+    }
+  }
+
+  // タップ・クリック操作
+  window.addEventListener('touchstart', (e) => {
+    if (e.target.tagName !== 'BUTTON') {
+      e.preventDefault();
+      flap();
+    }
+  }, { passive: false });
+
+  window.addEventListener('mousedown', (e) => {
+    if (e.target.tagName !== 'BUTTON') {
+      flap();
+    }
+  });
+
+  startBtn.addEventListener('click', () => {
+    initAudio();
+    resetGame();
+    gameState = 'PLAYING';
+    overlay.classList.add('hidden');
+    startBGM();
+  });
+
+  function spawnItem() {
+    const r = Math.random();
+    let type = 'cherry';
+    let emoji = '🍒';
+    if (r < 0.25) {
+      type = 'watermelon'; // 障害物：スイカ
+      emoji = '🍉';
+    } else if (r < 0.45) {
+      type = 'crow'; // 障害物：カラス
+      emoji = '🐦‍⬛';
+    } else if (r < 0.53) {
+      type = 'golden_cherry'; // レア：山盛りサクランボ（+3点）
+      emoji = '🧺';
+    }
+
+    items.push({
+      x: canvas.width + 40,
+      y: 60 + Math.random() * (canvas.height - 150),
+      type: type,
+      emoji: emoji,
+      size: 36,
+      wobble: Math.random() * Math.PI * 2
+    });
+  }
+
+  function createSparkles(x, y, emoji) {
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI * 2 / 6) * i;
+      particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * 4,
+        vy: Math.sin(angle) * 4,
+        life: 30,
+        text: emoji,
+        size: 20
+      });
+    }
+  }
+
+  function gameOver() {
+    gameState = 'GAMEOVER';
+    stopBGM();
+    playHitSE();
+    titleText.innerHTML = '💥 ぶつかっちゃった！';
+    descText.innerHTML = `今回の収穫は <strong>🍒 ${score}個</strong> でした！<br>夏休みの思い出になったね！`;
+    startBtn.textContent = 'もう一回あそぶ';
+    overlay.classList.remove('hidden');
+  }
+
+  function update() {
+    // 背景の入道雲
+    clouds.forEach(c => {
+      c.x -= c.speed;
+      if (c.x < -150) c.x = canvas.width + 150;
+    });
+
+    if (gameState !== 'PLAYING') return;
+
+    frameCount++;
+    gameSpeed = 4.2 + Math.floor(score / 10) * 0.4; // スコアに応じてスピードアップ
+
+    // ニワトリの物理演算
+    chicken.vy += chicken.gravity;
+    chicken.y += chicken.vy;
+    chicken.rotation = Math.min(Math.PI / 4, Math.max(-Math.PI / 4, chicken.vy * 0.06));
+
+    // 天井と地面の判定
+    if (chicken.y < 25) {
+      chicken.y = 25;
+      chicken.vy = 0;
+    }
+    if (chicken.y > canvas.height - 65) {
+      gameOver();
+    }
+
+    // アイテム生成
+    const spawnRate = Math.max(35, 65 - Math.floor(score / 5) * 2);
+    if (frameCount % spawnRate === 0) {
+      spawnItem();
+    }
+
+    // アイテム移動＆当たり判定
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      item.x -= gameSpeed;
+      item.wobble += 0.08;
+      if (item.type === 'crow') {
+        item.y += Math.sin(item.wobble) * 2.5; // カラスは上下に揺れる
+      }
+
+      // 当たり判定（距離チェック）
+      const dx = chicken.x - item.x;
+      const dy = chicken.y - item.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < 34) {
+        if (item.type === 'cherry') {
+          score += 1;
+          scoreDisplay.textContent = `🍒 ${score}個`;
+          playCherrySE();
+          createSparkles(item.x, item.y, '✨');
+          items.splice(i, 1);
+        } else if (item.type === 'golden_cherry') {
+          score += 3;
+          scoreDisplay.textContent = `🍒 ${score}個`;
+          playCherrySE();
+          createSparkles(item.x, item.y, '🌟');
+          items.splice(i, 1);
+        } else {
+          // 障害物に衝突
+          gameOver();
+          return;
+        }
+      } else if (item.x < -50) {
+        items.splice(i, 1);
+      }
+    }
+
+    // パーティクル更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    // 夏空のグラデーション
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    skyGrad.addColorStop(0, '#1E90FF');
+    skyGrad.addColorStop(0.7, '#87CEFA');
+    skyGrad.addColorStop(1, '#E0F7FA');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 太陽
+    ctx.font = '60px sans-serif';
+    ctx.fillText('☀️', canvas.width - 90, 80);
+
+    // 入道雲の描画
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    clouds.forEach(c => {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 35 * c.scale, 0, Math.PI * 2);
+      ctx.arc(c.x + 30 * c.scale, c.y - 15 * c.scale, 45 * c.scale, 0, Math.PI * 2);
+      ctx.arc(c.x + 65 * c.scale, c.y, 35 * c.scale, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 地面（草原とひまわり）
+    const groundY = canvas.height - 45;
+    ctx.fillStyle = '#4CAF50';
+    ctx.fillRect(0, groundY, canvas.width, 45);
+    ctx.fillStyle = '#8BC34A';
+    ctx.fillRect(0, groundY, canvas.width, 10);
+
+    // ひまわりを並べる
+    ctx.font = '28px sans-serif';
+    const offset = (frameCount * gameSpeed) % 80;
+    for (let x = -offset; x < canvas.width + 80; x += 80) {
+      ctx.fillText('🌻', x, groundY + 12);
+    }
+
+    // アイテム描画
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    items.forEach(item => {
+      ctx.font = `${item.size}px sans-serif`;
+      ctx.fillText(item.emoji, item.x, item.y);
+    });
+
+    // パーティクル描画
+    particles.forEach(p => {
+      ctx.globalAlpha = p.life / 30;
+      ctx.font = `${p.size}px sans-serif`;
+      ctx.fillText(p.text, p.x, p.y);
+    });
+    ctx.globalAlpha = 1.0;
+
+    // ニワトリ描画（右向きにするため左右反転）
+    ctx.save();
+    ctx.translate(chicken.x, chicken.y);
+    ctx.rotate(chicken.rotation);
+    ctx.scale(-1, 1);
+    ctx.font = `${chicken.size}px sans-serif`;
+    ctx.fillText('🐔', 0, 0);
+    ctx.restore();
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+</script>
+</body>
+</html>

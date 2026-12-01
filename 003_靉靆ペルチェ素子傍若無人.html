@@ -1,0 +1,1877 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>傍若無人！ペルチェ靉靆クライシス</title>
+  <style>
+    /* ==========================================================================
+       ベーススタイル & KoderモバイルWebView最適化
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #090b16;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      max-width: 600px;
+      margin: 0 auto;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0b1026 0%, #19224a 55%, #2b1d3d 100%);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       HUD（スコア・ゲージ・サウンドボタン）
+       ========================================================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: max(12px, env(safe-area-inset-top)) 14px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .score-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1.5px solid rgba(148, 163, 184, 0.35);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border-radius: 12px;
+      padding: 6px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .score-label {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+
+    .score-value {
+      font-size: 20px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    }
+
+    .polarity-badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    .polarity-cold {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      border: 2px solid #bae6fd;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
+    }
+
+    .polarity-heat {
+      background: linear-gradient(135deg, #dc2626, #f97316);
+      border: 2px solid #fed7aa;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(249, 115, 22, 0.65);
+    }
+
+    .polarity-fever {
+      background: linear-gradient(90deg, #ec4899, #eab308, #22d3ee);
+      border: 2px solid #ffffff;
+      color: #090b16;
+      animation: pulseBadge 0.4s infinite alternate;
+    }
+
+    @keyframes pulseBadge {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+
+    #sound-btn {
+      pointer-events: auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      background: rgba(15, 23, 42, 0.8);
+      color: #f8fafc;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #sound-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* 傍若無人ゲージ */
+    .gauge-wrapper {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 3px;
+      position: relative;
+    }
+
+    .gauge-fill {
+      height: 12px;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e);
+      transition: width 0.12s ease-out;
+    }
+
+    .gauge-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: #ffffff;
+      text-shadow: 0 1px 3px #000;
+      white-space: nowrap;
+    }
+
+    /* ==========================================================================
+       モバイル専用タッチ操作エリア（画面下部）
+       ========================================================================== */
+    #controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      padding: 10px 14px max(16px, env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      z-index: 15;
+    }
+
+    .ctrl-btn {
+      height: 76px;
+      border-radius: 20px;
+      border: none;
+      font-family: inherit;
+      font-weight: 900;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.15s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      transform: scale(0.94) translateY(2px);
+      filter: brightness(1.15);
+    }
+
+    #btn-jump {
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 2px solid #64748b;
+      box-shadow: 0 6px 0 #0f172a, 0 10px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    #btn-switch.mode-cold {
+      background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+      border: 2px solid #7dd3fc;
+      box-shadow: 0 6px 0 #0c4a6e, 0 10px 22px rgba(14, 165, 233, 0.45);
+    }
+
+    #btn-switch.mode-heat {
+      background: linear-gradient(180deg, #f97316 0%, #c2410c 100%);
+      border: 2px solid #fdba74;
+      box-shadow: 0 6px 0 #7c2d12, 0 10px 22px rgba(249, 115, 22, 0.45);
+    }
+
+    .ctrl-main-label {
+      font-size: 18px;
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    .ctrl-sub-label {
+      font-size: 11px;
+      opacity: 0.9;
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       オーバーレイ画面（タイトル・遊び方・リザルト）
+       ========================================================================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 11, 22, 0.86);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      text-align: center;
+      transition: opacity 0.25s ease;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .title-tag {
+      display: inline-block;
+      background: linear-gradient(90deg, #38bdf8, #f97316);
+      color: #090b16;
+      font-weight: 900;
+      font-size: 11px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      letter-spacing: 0.08em;
+    }
+
+    .game-title {
+      font-size: clamp(24px, 6.5vw, 34px);
+      font-weight: 900;
+      line-height: 1.25;
+      margin-bottom: 14px;
+      background: linear-gradient(180deg, #ffffff 20%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 12px rgba(56, 189, 248, 0.35));
+    }
+
+    .rule-card {
+      width: 100%;
+      max-width: 380px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(148, 163, 184, 0.3);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 18px;
+      text-align: left;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .rule-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .rule-icon {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .icon-cold { background: #0284c7; color: #fff; }
+    .icon-heat { background: #ea580c; color: #fff; }
+    .icon-ego  { background: #9333ea; color: #fff; }
+
+    .primary-btn {
+      width: 100%;
+      max-width: 280px;
+      padding: 16px 24px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(90deg, #0ea5e9 0%, #8b5cf6 50%, #f97316 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 8px 25px rgba(139, 92, 246, 0.5);
+      transition: transform 0.12s ease;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.95);
+    }
+
+    .result-stats {
+      width: 100%;
+      max-width: 320px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      border-radius: 18px;
+      padding: 16px;
+      margin: 14px 0 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .stat-val {
+      font-size: 24px;
+      font-weight: 900;
+      color: #38bdf8;
+    }
+
+    .stat-val.gold {
+      color: #facc15;
+    }
+
+    .rank-banner {
+      grid-column: span 2;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      font-size: 14px;
+      font-weight: 900;
+      color: #f472b6;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- ゲーム描画キャンバス -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 上部HUD -->
+  <div id="hud">
+    <div class="hud-top-row">
+      <div class="score-box">
+        <span class="score-label">SCORE / BEST <span id="hud-best">0</span></span>
+        <span class="score-value" id="hud-score">0</span>
+      </div>
+
+      <div id="polarity-indicator" class="polarity-badge polarity-cold">
+        <span id="polarity-icon">❄️</span>
+        <span id="polarity-text">冷却モード</span>
+      </div>
+
+      <button id="sound-btn" aria-label="サウンド切替">🔊</button>
+    </div>
+
+    <!-- 傍若無人ゲージ -->
+    <div class="gauge-wrapper">
+      <div id="arrogance-fill" class="gauge-fill"></div>
+      <div id="arrogance-label" class="gauge-text">傍若無人度 0%</div>
+    </div>
+  </div>
+
+  <!-- 下部モバイルコントローラー -->
+  <div id="controls">
+    <button id="btn-jump" class="ctrl-btn">
+      <span class="ctrl-main-label">跳躍 / 滑空</span>
+      <span class="ctrl-sub-label">タップで二段跳び・長押し滑空</span>
+    </button>
+    <button id="btn-switch" class="ctrl-btn mode-cold">
+      <span class="ctrl-main-label" id="switch-btn-title">極性反転 ⚡</span>
+      <span class="ctrl-sub-label" id="switch-btn-sub">冷却 ⇄ 加熱ショック波</span>
+    </button>
+  </div>
+
+  <!-- スタート画面 -->
+  <div id="start-overlay" class="overlay">
+    <span class="title-tag">靉靆 × ペルチェ素子 × 傍若無人</span>
+    <h1 class="game-title">傍若無人！<br>ペルチェ靉靆クライシス</h1>
+
+    <div class="rule-card">
+      <div class="rule-item">
+        <div class="rule-icon icon-cold">冷</div>
+        <div>
+          <strong>冷却モード（青）：</strong>たなびく濃霧<strong>「靉靆（あいたい）」</strong>を氷結足場に変え、<strong>炎の壁</strong>を消火！
+        </div>
+      </div>
+      <div class="rule-item">
+        <div class="rule-icon icon-heat">熱</div>
+        <div>
+          <strong>加熱モード（赤）：</strong><strong>氷結ブロック</strong>を瞬時に蒸発させ、上昇気流（湯気）を生み出す！
+        </div>
+      </div>
+      <div class="rule-item">
+        <div class="rule-icon icon-ego">傲</div>
+        <div>
+          <strong>極性反転ショック波：</strong>文句を言う<strong>お節介な群衆</strong>をメガネの熱電衝撃波で吹き飛ばし「傍若無人度」MAXを目指せ！
+        </div>
+      </div>
+    </div>
+
+    <button id="start-btn" class="primary-btn">傍若無人に前進する！</button>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <span class="title-tag">熱暴走＆視界不良</span>
+    <h2 class="game-title">無念！メガネが曇った…</h2>
+    <p id="gameover-quote" style="font-size: 13px; color: #cbd5e1; margin-bottom: 4px;">「わしの歩みを止めるとは不届き千万！」</p>
+
+    <div class="result-stats">
+      <div class="stat-box">
+        <span class="score-label">今回スコア</span>
+        <span class="stat-val" id="final-score">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="score-label">ハイスコア</span>
+        <span class="stat-val gold" id="final-best">0</span>
+      </div>
+      <div class="rank-banner" id="final-rank">称号：駆け出しの天上天下唯我独尊</div>
+    </div>
+
+    <button id="retry-btn" class="primary-btn">もう一度わがままに通る</button>
+  </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * Web Audio API プロシージャル・シンセサイザー（和風サイバーBGM & ペルチェ効果音）
+ * 外部音声ファイル不要でモバイルWebViewでも確実に動作
+ * ============================================================================
+ */
+class PeltierAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.isPlayingBgm = false;
+    this.bgmTimer = null;
+    this.step = 0;
+    this.isFever = false;
+    this.polarity = 'cold'; // 'cold' | 'heat'
+
+    // 和風ヨナ抜き音階 + サイバーベース周波数 (Hz)
+    // Dマイナーペンタトニック / 陰旋法風ベース
+    this.melodyNotes = [
+      293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 440.00, 392.00,
+      329.63, 293.66, 261.63, 293.66, 392.00, 440.00, 587.33, 659.25
+    ];
+    this.bassNotes = [
+      73.42, 73.42, 110.00, 73.42, 98.00, 98.00, 110.00, 130.81
+    ];
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.muted) {
+      this.stopBgm();
+    } else if (gameState.running) {
+      this.startBgm();
+    }
+    return this.muted;
+  }
+
+  startBgm() {
+    this.init();
+    if (this.muted || this.isPlayingBgm) return;
+    this.isPlayingBgm = true;
+    this.step = 0;
+    this._scheduleLoop();
+  }
+
+  stopBgm() {
+    this.isPlayingBgm = false;
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  _scheduleLoop() {
+    if (!this.isPlayingBgm || this.muted) return;
+
+    const now = this.ctx.currentTime;
+    const tempoMs = this.isFever ? 115 : 150; // フィーバー時はテンポアップ
+
+    // 1. ベースライン（ペルチェ素子の電気パルス感）
+    const bassFreq = this.bassNotes[this.step % this.bassNotes.length];
+    this._playTone(
+      bassFreq * (this.isFever ? 1.122 : 1.0),
+      'sawtooth',
+      0.11,
+      0.08,
+      now,
+      this.polarity === 'cold' ? 600 : 1100
+    );
+
+    // 2. 和風シンセメロディ（靉靆の浮遊感と傍若無人な堂々さ）
+    if (this.step % 2 === 0 || this.isFever) {
+      const noteIdx = (this.step + (this.polarity === 'heat' ? 3 : 0)) % this.melodyNotes.length;
+      let freq = this.melodyNotes[noteIdx];
+      if (this.isFever) freq *= 1.25;
+      this._playTone(
+        freq,
+        this.polarity === 'cold' ? 'triangle' : 'square',
+        0.14,
+        0.055,
+        now,
+        2400
+      );
+    }
+
+    // 3. ハイハット風ノイズ（リズム刻み）
+    if (this.step % 2 === 1) {
+      this._playNoise(0.03, 0.025, now, 5000);
+    }
+
+    this.step++;
+    this.bgmTimer = setTimeout(() => this._scheduleLoop(), tempoMs);
+  }
+
+  _playTone(freq, type, duration, gainVal, startTime, filterFreq = 2000) {
+    if (this.muted || !this.ctx) return;
+    try {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(filterFreq, startTime);
+
+      gain.gain.setValueAtTime(gainVal, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(startTime);
+      osc.stop(startTime + duration);
+    } catch (e) {
+      // モバイルWebViewでのオーディオ中断対策
+    }
+  }
+
+  _playNoise(duration, gainVal, startTime, highpassFreq = 1000) {
+    if (this.muted || !this.ctx) return;
+    try {
+      const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(highpassFreq, startTime);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(gainVal, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      noise.start(startTime);
+    } catch (e) {}
+  }
+
+  // 効果音：ジャンプ
+  playJump(isDouble = false) {
+    this.init();
+    if (this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const base = isDouble ? 360 : 240;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 2.2, now + 0.16);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  // 効果音：極性反転（冷却：クリスタル音 / 加熱：熱波バースト）
+  playPolaritySwitch(newMode) {
+    this.init();
+    this.polarity = newMode;
+    if (this.muted) return;
+    const now = this.ctx.currentTime;
+
+    if (newMode === 'cold') {
+      // キンッと冷える高音アルペジオ
+      [880, 1174.66, 1567.98].forEach((f, idx) => {
+        this._playTone(f, 'sine', 0.18, 0.13, now + idx * 0.03, 4000);
+      });
+    } else {
+      // ボワッ！と熱が噴き出す低〜中音スイープ＋ノイズ
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.18);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
+      this._playNoise(0.16, 0.12, now, 800);
+    }
+  }
+
+  // 効果音：障害物破壊・お節介群衆吹き飛ばし
+  playSmash() {
+    this.init();
+    if (this.muted) return;
+    const now = this.ctx.currentTime;
+    this._playTone(150, 'square', 0.18, 0.18, now, 900);
+    this._playTone(587.33, 'triangle', 0.22, 0.14, now + 0.04, 3000);
+    this._playNoise(0.2, 0.16, now, 400);
+  }
+
+  // 効果音：完全傍若無人モード（フィーバー突入）
+  playFever() {
+    this.init();
+    if (this.muted) return;
+    const now = this.ctx.currentTime;
+    const fanfare = [523.25, 659.25, 783.99, 1046.50];
+    fanfare.forEach((f, i) => {
+      this._playTone(f, 'square', 0.25, 0.14, now + i * 0.06, 3500);
+    });
+  }
+
+  // 効果音：ゲームオーバー
+  playGameOver() {
+    this.init();
+    if (this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [392.00, 369.99, 349.23, 293.66];
+    notes.forEach((f, i) => {
+      this._playTone(f, 'sawtooth', 0.28, 0.15, now + i * 0.16, 900);
+    });
+  }
+}
+
+/**
+ * ============================================================================
+ * ゲーム本体ロジック
+ * ============================================================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const audio = new PeltierAudioEngine();
+
+// UI要素参照
+const hudScore = document.getElementById('hud-score');
+const hudBest = document.getElementById('hud-best');
+const polarityIndicator = document.getElementById('polarity-indicator');
+const polarityIcon = document.getElementById('polarity-icon');
+const polarityText = document.getElementById('polarity-text');
+const arroganceFill = document.getElementById('arrogance-fill');
+const arroganceLabel = document.getElementById('arrogance-label');
+const btnJump = document.getElementById('btn-jump');
+const btnSwitch = document.getElementById('btn-switch');
+const switchBtnTitle = document.getElementById('switch-btn-title');
+const switchBtnSub = document.getElementById('switch-btn-sub');
+const soundBtn = document.getElementById('sound-btn');
+
+const startOverlay = document.getElementById('start-overlay');
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const startBtn = document.getElementById('start-btn');
+const retryBtn = document.getElementById('retry-btn');
+const finalScoreEl = document.getElementById('final-score');
+const finalBestEl = document.getElementById('final-best');
+const finalRankEl = document.getElementById('final-rank');
+const gameoverQuoteEl = document.getElementById('gameover-quote');
+
+// ローカルストレージからハイスコア取得
+let highScore = 0;
+try {
+  highScore = parseInt(localStorage.getItem('peltier_best') || '0', 10);
+} catch (e) {
+  highScore = 0;
+}
+hudBest.textContent = highScore;
+
+// 画面サイズ管理（DPR対応）
+let width = 360;
+let height = 640;
+let groundY = 500;
+
+function resizeCanvas() {
+  const container = document.getElementById('game-container');
+  const rect = container.getBoundingClientRect();
+  width = rect.width;
+  height = rect.height;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 下部コントローラーの上あたりを地面に設定
+  groundY = height - 115;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ゲーム状態
+const gameState = {
+  running: false,
+  score: 0,
+  distance: 0,
+  speed: 260,
+  polarity: 'cold', // 'cold' | 'heat'
+  arrogance: 0,     // 0 ~ 100
+  isFever: false,
+  feverTimer: 0,
+  shakeTimer: 0,
+  shakeIntensity: 0,
+  fogBlindness: 0,  // 靉靆（濃霧）による視界不良度 0 ~ 1
+  spawnTimer: 0,
+  bgScroll: 0,
+  cloudScroll: 0
+};
+
+// 主人公（ペルチェ靉靆を掛けた傍若無人な男）
+const player = {
+  x: 78,
+  y: 300,
+  vy: 0,
+  radius: 22,
+  jumpsLeft: 2,
+  isHoldingJump: false,
+  waveTimer: 0,     // 極性反転ショックウェーブの持続時間
+  waveRadius: 0,
+  stridePhase: 0,
+  capeWave: 0
+};
+
+// エンティティ配列
+let obstacles = [];
+let particles = [];
+let floatingTexts = [];
+let bgClouds = [];
+
+// 背景の浮世絵風「靉靆」雲を初期化
+function initBgClouds() {
+  bgClouds = [];
+  for (let i = 0; i < 7; i++) {
+    bgClouds.push({
+      x: Math.random() * width * 1.5,
+      y: 70 + Math.random() * (groundY - 180),
+      w: 90 + Math.random() * 110,
+      h: 26 + Math.random() * 18,
+      speed: 25 + Math.random() * 40,
+      alpha: 0.12 + Math.random() * 0.15
+    });
+  }
+}
+
+// 傍若無人なセリフ集
+const ARROGANT_QUOTES = [
+  '「知ったことか！」',
+  '「前が見えん？関係ない！」',
+  '「冷やして温めて大勝利！」',
+  '「道を開けろ、庶民ども！」',
+  '「雲ごときがわしを遮るな！」',
+  '「熱電変換こそ正義！」',
+  '「視界不良？気合で歩く！」',
+  '「無礼者め、吹き飛べ！」'
+];
+
+const GAMEOVER_QUOTES = [
+  '「むむっ…メガネの放熱フィンが追いつかぬとは…！」',
+  '「靉靆（あいたい）たる雲に足を取られるとは不覚！」',
+  '「周囲の目など気にしすぎたか…いや、気にしておらん！」',
+  '「ペルチェ素子の電圧が足りぬ！誰か単三電池を持て！」'
+];
+
+// ゲーム初期化＆開始
+function startGame() {
+  audio.init();
+  gameState.running = true;
+  gameState.score = 0;
+  gameState.distance = 0;
+  gameState.speed = 265;
+  gameState.polarity = 'cold';
+  gameState.arrogance = 0;
+  gameState.isFever = false;
+  gameState.feverTimer = 0;
+  gameState.shakeTimer = 0;
+  gameState.fogBlindness = 0;
+  gameState.spawnTimer = 0.8;
+
+  player.x = Math.min(88, width * 0.22);
+  player.y = groundY - player.radius;
+  player.vy = 0;
+  player.jumpsLeft = 2;
+  player.isHoldingJump = false;
+  player.waveTimer = 0;
+
+  obstacles = [];
+  particles = [];
+  floatingTexts = [];
+  initBgClouds();
+
+  updatePolarityUI();
+  updateHudUI();
+
+  startOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+
+  audio.polarity = 'cold';
+  audio.isFever = false;
+  audio.startBgm();
+
+  spawnFloatingText(player.x + 20, player.y - 45, '「さあ、わしの道を行くぞ！」', '#38bdf8');
+}
+
+// 極性反転（冷却 ⇄ 加熱）＋ ショックウェーブ発生
+function switchPolarity() {
+  if (!gameState.running) return;
+
+  gameState.polarity = gameState.polarity === 'cold' ? 'heat' : 'cold';
+  player.waveTimer = 0.32;
+  player.waveRadius = 15;
+
+  audio.playPolaritySwitch(gameState.polarity);
+  updatePolarityUI();
+
+  // パーティクル放出
+  const color = gameState.polarity === 'cold' ? '#38bdf8' : '#f97316';
+  const kanji = gameState.polarity === 'cold' ? '冷！' : '熱！';
+  spawnBurstParticles(player.x + 12, player.y - 6, color, 16);
+  spawnFloatingText(player.x + 16, player.y - 36, kanji, color);
+
+  // 画面内の「靉靆（濃霧）」への即時作用
+  obstacles.forEach(obs => {
+    const dist = Math.hypot(obs.x - player.x, obs.y - player.y);
+    if (dist < 165) {
+      interactWithObstacleByWave(obs);
+    }
+  });
+}
+
+function updatePolarityUI() {
+  if (gameState.isFever) {
+    polarityIndicator.className = 'polarity-badge polarity-fever';
+    polarityIcon.textContent = '🌈';
+    polarityText.textContent = '完全傍若無人！';
+    switchBtnTitle.textContent = '全属性解放 ⚡';
+    switchBtnSub.textContent = '触れるもの全て吹き飛ぶ！';
+    return;
+  }
+
+  if (gameState.polarity === 'cold') {
+    polarityIndicator.className = 'polarity-badge polarity-cold';
+    polarityIcon.textContent = '❄️';
+    polarityText.textContent = '冷却モード';
+    btnSwitch.className = 'ctrl-btn mode-cold';
+    switchBtnTitle.textContent = '極性反転 🔥へ';
+    switchBtnSub.textContent = '現在：冷却（霧氷結・消火）';
+  } else {
+    polarityIndicator.className = 'polarity-badge polarity-heat';
+    polarityIcon.textContent = '🔥';
+    polarityText.textContent = '加熱モード';
+    btnSwitch.className = 'ctrl-btn mode-heat';
+    switchBtnTitle.textContent = '極性反転 ❄️へ';
+    switchBtnSub.textContent = '現在：加熱（氷蒸発・上昇流）';
+  }
+}
+
+// ジャンプ操作
+function triggerJumpStart() {
+  if (!gameState.running) return;
+  player.isHoldingJump = true;
+  if (player.jumpsLeft > 0) {
+    const isDouble = player.jumpsLeft === 1;
+    player.vy = isDouble ? -430 : -470;
+    player.jumpsLeft--;
+    audio.playJump(isDouble);
+    spawnBurstParticles(player.x, player.y + player.radius, '#e2e8f0', 8);
+    if (isDouble) {
+      spawnFloatingText(player.x, player.y - 25, '「空中散歩！」', '#cbd5e1');
+    }
+  }
+}
+
+function triggerJumpEnd() {
+  player.isHoldingJump = false;
+}
+
+// 障害物生成
+function spawnObstacle() {
+  const types = [
+    'aitai_fog',    // 1. 靉靆（たなびく濃霧・冷却で氷結足場化、加熱で上昇気流化）
+    'fire_wall',    // 2. 熱波バリア（冷却モードで消火突破）
+    'ice_block',    // 3. 氷結壁（加熱モードで蒸発突破）
+    'nosy_crowd'    // 4. お節介な群衆（極性反転ショック波で吹き飛ばし！）
+  ];
+
+  // スコアに応じて出現バランス調整
+  const rand = Math.random();
+  let type = 'aitai_fog';
+  if (rand < 0.28) type = 'aitai_fog';
+  else if (rand < 0.52) type = 'fire_wall';
+  else if (rand < 0.76) type = 'ice_block';
+  else type = 'nosy_crowd';
+
+  const spawnX = width + 60;
+
+  if (type === 'aitai_fog') {
+    const isHigh = Math.random() < 0.45;
+    obstacles.push({
+      type: 'aitai_fog',
+      state: 'fog', // 'fog' | 'frozen_platform' | 'steam_updraft'
+      x: spawnX,
+      y: isHigh ? groundY - 125 : groundY - 58,
+      w: 115,
+      h: 46,
+      vx: -gameState.speed * 0.92,
+      cleared: false
+    });
+  } else if (type === 'fire_wall') {
+    obstacles.push({
+      type: 'fire_wall',
+      x: spawnX,
+      y: groundY - 76,
+      w: 38,
+      h: 76,
+      vx: -gameState.speed,
+      cleared: false
+    });
+  } else if (type === 'ice_block') {
+    obstacles.push({
+      type: 'ice_block',
+      x: spawnX,
+      y: groundY - 82,
+      w: 44,
+      h: 82,
+      vx: -gameState.speed,
+      cleared: false
+    });
+  } else if (type === 'nosy_crowd') {
+    obstacles.push({
+      type: 'nosy_crowd',
+      x: spawnX,
+      y: groundY - 46,
+      w: 56,
+      h: 46,
+      vx: -gameState.speed * 1.15,
+      cleared: false,
+      blasted: false,
+      blastVx: 0,
+      blastVy: 0,
+      rotation: 0
+    });
+  }
+}
+
+// ショックウェーブと障害物の相互作用
+function interactWithObstacleByWave(obs) {
+  if (obs.cleared) return;
+
+  if (obs.type === 'aitai_fog') {
+    if (gameState.polarity === 'cold' && obs.state !== 'frozen_platform') {
+      // 靉靆を冷却して「氷結足場」に変化！
+      obs.state = 'frozen_platform';
+      addScoreAndArrogance(120, 10);
+      audio.playSmash();
+      spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#7dd3fc', 14);
+      spawnFloatingText(obs.x + 20, obs.y - 12, '靉靆氷結！足場化！', '#38bdf8');
+    } else if (gameState.polarity === 'heat' && obs.state !== 'steam_updraft') {
+      // 靉靆を加熱して「上昇気流（湯気）」に変化！
+      obs.state = 'steam_updraft';
+      addScoreAndArrogance(120, 10);
+      audio.playSmash();
+      spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#fdba74', 14);
+      spawnFloatingText(obs.x + 20, obs.y - 12, '熱上昇気流！', '#fb923c');
+    }
+  } else if (obs.type === 'nosy_crowd' && !obs.blasted) {
+    // お節介な群衆を傍若無人ショック波で吹き飛ばす！
+    obs.blasted = true;
+    obs.cleared = true;
+    obs.blastVx = 420;
+    obs.blastVy = -480;
+    addScoreAndArrogance(250, 18);
+    triggerShake(0.18, 7);
+    audio.playSmash();
+    spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f472b6', 18);
+    const quote = ARROGANT_QUOTES[Math.floor(Math.random() * ARROGANT_QUOTES.length)];
+    spawnFloatingText(obs.x, obs.y - 24, `無礼者！ ${quote}`, '#f472b6');
+  } else if (obs.type === 'fire_wall' && gameState.polarity === 'cold') {
+    obs.cleared = true;
+    addScoreAndArrogance(180, 14);
+    triggerShake(0.14, 5);
+    audio.playSmash();
+    spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#38bdf8', 18);
+    spawnFloatingText(obs.x, obs.y - 20, '瞬時冷却消火！', '#38bdf8');
+  } else if (obs.type === 'ice_block' && gameState.polarity === 'heat') {
+    obs.cleared = true;
+    addScoreAndArrogance(180, 14);
+    triggerShake(0.14, 5);
+    audio.playSmash();
+    spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f97316', 18);
+    spawnFloatingText(obs.x, obs.y - 20, '超加熱蒸発！', '#f97316');
+  }
+}
+
+function addScoreAndArrogance(pts, egoGain) {
+  const mult = gameState.isFever ? 2 : 1;
+  gameState.score += pts * mult;
+
+  if (!gameState.isFever) {
+    gameState.arrogance = Math.min(100, gameState.arrogance + egoGain);
+    if (gameState.arrogance >= 100) {
+      activateFeverMode();
+    }
+  }
+}
+
+function activateFeverMode() {
+  gameState.isFever = true;
+  gameState.feverTimer = 7.5; // 7.5秒間の完全傍若無人タイム
+  audio.isFever = true;
+  audio.playFever();
+  triggerShake(0.3, 10);
+  updatePolarityUI();
+  spawnBurstParticles(player.x, player.y, '#facc15', 30);
+  spawnFloatingText(width * 0.5, height * 0.34, '★完全傍若無人モード発動★', '#facc15');
+}
+
+function triggerShake(duration, intensity) {
+  gameState.shakeTimer = duration;
+  gameState.shakeIntensity = intensity;
+}
+
+// パーティクル＆フローティングテキスト
+function spawnBurstParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = 60 + Math.random() * 220;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd - 40,
+      size: 3 + Math.random() * 4.5,
+      color,
+      life: 0.4 + Math.random() * 0.35,
+      maxLife: 0.75
+    });
+  }
+}
+
+function spawnFloatingText(x, y, text, color) {
+  floatingTexts.push({
+    x: Math.max(20, Math.min(width - 140, x)),
+    y,
+    text,
+    color,
+    life: 1.05
+  });
+}
+
+// ゲームオーバー処理
+function endGame() {
+  gameState.running = false;
+  audio.stopBgm();
+  audio.playGameOver();
+  triggerShake(0.35, 12);
+
+  const finalPts = Math.floor(gameState.score);
+  if (finalPts > highScore) {
+    highScore = finalPts;
+    try {
+      localStorage.setItem('peltier_best', String(highScore));
+    } catch (e) {}
+  }
+
+  hudBest.textContent = highScore;
+  finalScoreEl.textContent = finalPts.toLocaleString();
+  finalBestEl.textContent = highScore.toLocaleString();
+  gameoverQuoteEl.textContent = GAMEOVER_QUOTES[Math.floor(Math.random() * GAMEOVER_QUOTES.length)];
+
+  let rank = '称号：駆け出しの天上天下唯我独尊';
+  if (finalPts >= 12000) rank = '称号：銀河系最高峰・熱電傍若無人帝王';
+  else if (finalPts >= 6500) rank = '称号：靉靆を統べるペルチェ大魔神';
+  else if (finalPts >= 2800) rank = '称号：唯我独尊の熱電眼鏡紳士';
+  finalRankEl.textContent = rank;
+
+  setTimeout(() => {
+    gameoverOverlay.classList.remove('hidden');
+  }, 450);
+}
+
+// HUD数値更新
+function updateHudUI() {
+  hudScore.textContent = Math.floor(gameState.score).toLocaleString();
+  const pct = gameState.isFever
+    ? Math.ceil((gameState.feverTimer / 7.5) * 100)
+    : Math.floor(gameState.arrogance);
+  arroganceFill.style.width = `${pct}%`;
+  arroganceLabel.textContent = gameState.isFever
+    ? `★完全傍若無人モード残り ${gameState.feverTimer.toFixed(1)}秒★`
+    : `傍若無人度 ${pct}%`;
+}
+
+/**
+ * ============================================================================
+ * メイン更新ループ (dt: 秒)
+ * ============================================================================
+ */
+function update(dt) {
+  if (!gameState.running) return;
+
+  // スピード漸増
+  const feverSpeedBonus = gameState.isFever ? 115 : 0;
+  gameState.speed = Math.min(540, 265 + gameState.distance * 0.045) + feverSpeedBonus;
+  gameState.distance += gameState.speed * dt;
+  gameState.score += gameState.speed * dt * 0.12;
+
+  // フィーバータイマー管理
+  if (gameState.isFever) {
+    gameState.feverTimer -= dt;
+    if (gameState.feverTimer <= 0) {
+      gameState.isFever = false;
+      gameState.arrogance = 0;
+      audio.isFever = false;
+      updatePolarityUI();
+    }
+  }
+
+  // 画面シェイク減衰
+  if (gameState.shakeTimer > 0) {
+    gameState.shakeTimer -= dt;
+  }
+
+  // 濃霧視界不良の自然回復
+  gameState.fogBlindness = Math.max(0, gameState.fogBlindness - dt * 0.65);
+
+  // 背景スクロール
+  gameState.bgScroll = (gameState.bgScroll + gameState.speed * 0.35 * dt) % width;
+  bgClouds.forEach(c => {
+    c.x -= (c.speed + gameState.speed * 0.18) * dt;
+    if (c.x + c.w < -40) {
+      c.x = width + 40;
+      c.y = 70 + Math.random() * (groundY - 180);
+    }
+  });
+
+  // プレイヤー物理演算
+  const gravity = (player.isHoldingJump && player.vy > 0) ? 420 : 1280; // 長押し滑空時は重力軽減
+  player.vy += gravity * dt;
+  player.y += player.vy * dt;
+  player.stridePhase += dt * (gameState.speed * 0.045);
+  player.capeWave += dt * 10;
+
+  if (player.waveTimer > 0) {
+    player.waveTimer -= dt;
+    player.waveRadius += 460 * dt;
+  }
+
+  // 地面着地判定
+  if (player.y >= groundY - player.radius) {
+    player.y = groundY - player.radius;
+    player.vy = 0;
+    player.jumpsLeft = 2;
+  }
+  // 天井制限
+  if (player.y < 75) {
+    player.y = 75;
+    player.vy = Math.max(0, player.vy);
+  }
+
+  // 障害物スポーン
+  gameState.spawnTimer -= dt;
+  if (gameState.spawnTimer <= 0) {
+    spawnObstacle();
+    const minInterval = Math.max(0.72, 1.45 - gameState.distance * 0.00012);
+    gameState.spawnTimer = minInterval + Math.random() * 0.45;
+  }
+
+  // 障害物更新 & 当たり判定
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const obs = obstacles[i];
+
+    if (obs.blasted) {
+      obs.x += obs.blastVx * dt;
+      obs.y += obs.blastVy * dt;
+      obs.blastVy += 950 * dt;
+      obs.rotation += 10 * dt;
+      if (obs.y > height + 100) obstacles.splice(i, 1);
+      continue;
+    }
+
+    obs.x -= gameState.speed * dt;
+
+    // ショックウェーブ発生中なら広範囲に自動作用
+    if (player.waveTimer > 0) {
+      const dist = Math.hypot((obs.x + obs.w / 2) - player.x, (obs.y + obs.h / 2) - player.y);
+      if (dist < player.waveRadius + 30) {
+        interactWithObstacleByWave(obs);
+      }
+    }
+
+    // プレイヤーとのAABB衝突チェック
+    const pLeft = player.x - player.radius * 0.72;
+    const pRight = player.x + player.radius * 0.72;
+    const pTop = player.y - player.radius * 0.85;
+    const pBottom = player.y + player.radius * 0.9;
+
+    const oLeft = obs.x + 4;
+    const oRight = obs.x + obs.w - 4;
+    const oTop = obs.y + 4;
+    const oBottom = obs.y + obs.h - 4;
+
+    const isColliding = pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom;
+
+    if (isColliding) {
+      // 完全傍若無人モード中は何でも吹き飛ばす！
+      if (gameState.isFever && !obs.cleared) {
+        obs.cleared = true;
+        obs.blasted = true;
+        obs.blastVx = 480;
+        obs.blastVy = -420;
+        gameState.score += 300;
+        audio.playSmash();
+        triggerShake(0.12, 6);
+        spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#facc15', 16);
+        spawnFloatingText(obs.x, obs.y - 20, '傍若無人粉砕！！', '#facc15');
+        continue;
+      }
+
+      if (obs.type === 'aitai_fog') {
+        if (obs.state === 'frozen_platform') {
+          // 氷結した靉靆の上に乗れる！
+          if (player.vy >= 0 && pBottom <= obs.y + 24) {
+            player.y = obs.y - player.radius * 0.9;
+            player.vy = 0;
+            player.jumpsLeft = 2;
+          }
+        } else if (obs.state === 'steam_updraft') {
+          // 加熱した湯気の上昇気流でふわっと大ジャンプ！
+          player.vy = -540;
+          player.jumpsLeft = 2;
+          spawnBurstParticles(player.x, player.y + 15, '#fdba74', 6);
+        } else {
+          // 未処理の靉靆（濃霧）に突っ込むと視界が真っ白に曇る！
+          gameState.fogBlindness = Math.min(0.92, gameState.fogBlindness + dt * 2.6);
+        }
+      } else if (obs.type === 'fire_wall') {
+        if (obs.cleared) continue;
+        if (gameState.polarity === 'cold') {
+          // 冷却モードなら体当たりでも瞬時に消火！
+          obs.cleared = true;
+          addScoreAndArrogance(180, 14);
+          audio.playSmash();
+          spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#38bdf8', 18);
+          spawnFloatingText(obs.x, obs.y - 20, '冷却突破！', '#38bdf8');
+        } else {
+          endGame();
+          return;
+        }
+      } else if (obs.type === 'ice_block') {
+        if (obs.cleared) continue;
+        if (gameState.polarity === 'heat') {
+          // 加熱モードなら体当たりでも瞬時に蒸発！
+          obs.cleared = true;
+          addScoreAndArrogance(180, 14);
+          audio.playSmash();
+          spawnBurstParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f97316', 18);
+          spawnFloatingText(obs.x, obs.y - 20, '加熱突破！', '#f97316');
+        } else {
+          endGame();
+          return;
+        }
+      } else if (obs.type === 'nosy_crowd') {
+        if (!obs.cleared) {
+          // お節介な群衆に説教されて足止め → ゲームオーバー
+          endGame();
+          return;
+        }
+      }
+    }
+
+    if (obs.x + obs.w < -80) {
+      obstacles.splice(i, 1);
+    }
+  }
+
+  // パーティクル更新
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 320 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // フローティングテキスト更新
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y -= 42 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
+  updateHudUI();
+}
+
+/**
+ * ============================================================================
+ * 描画処理
+ * ============================================================================
+ */
+function draw() {
+  ctx.save();
+
+  // 画面シェイク適用
+  if (gameState.shakeTimer > 0) {
+    const sx = (Math.random() - 0.5) * gameState.shakeIntensity * 2;
+    const sy = (Math.random() - 0.5) * gameState.shakeIntensity * 2;
+    ctx.translate(sx, sy);
+  }
+
+  // 1. 背景の夜空＆満月
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+  if (gameState.isFever) {
+    bgGrad.addColorStop(0, '#2e1065');
+    bgGrad.addColorStop(0.5, '#701a75');
+    bgGrad.addColorStop(1, '#9a3412');
+  } else {
+    bgGrad.addColorStop(0, '#090d24');
+    bgGrad.addColorStop(0.6, '#172554');
+    bgGrad.addColorStop(1, '#1e1b4b');
+  }
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // 大きな月（和風演出）
+  ctx.save();
+  ctx.fillStyle = gameState.isFever ? 'rgba(250, 204, 21, 0.25)' : 'rgba(226, 232, 240, 0.14)';
+  ctx.beginPath();
+  ctx.arc(width * 0.78, 130, 52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. 遠景の浮世絵風「靉靆（あいたい）」雲
+  bgClouds.forEach(c => {
+    drawStylizedAitaiCloud(c.x, c.y, c.w, c.h, `rgba(148, 163, 184, ${c.alpha})`);
+  });
+
+  // 3. 遠景の街並みシルエット
+  ctx.fillStyle = '#0f172a';
+  const buildingW = 48;
+  const count = Math.ceil(width / buildingW) + 2;
+  for (let i = 0; i < count; i++) {
+    const bx = i * buildingW - (gameState.bgScroll % buildingW);
+    const bh = 40 + ((i * 37) % 65);
+    ctx.fillRect(bx, groundY - bh, buildingW - 4, bh);
+  }
+
+  // 4. 地面（熱電回路風の舗装路）
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, groundY, width, height - groundY);
+
+  // 地面の上部発光ライン（現在のペルチェ極性色）
+  const lineColor = gameState.isFever
+    ? '#facc15'
+    : (gameState.polarity === 'cold' ? '#38bdf8' : '#f97316');
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, groundY);
+  ctx.lineTo(width, groundY);
+  ctx.stroke();
+
+  // 地面のスクロールグリッド線
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+  ctx.lineWidth = 1.5;
+  const gridSpacing = 40;
+  const offset = (gameState.distance % gridSpacing);
+  for (let gx = -offset; gx < width; gx += gridSpacing) {
+    ctx.beginPath();
+    ctx.moveTo(gx, groundY);
+    ctx.lineTo(gx - 22, height);
+    ctx.stroke();
+  }
+
+  // 5. 障害物＆靉靆（濃霧）描画
+  obstacles.forEach(obs => {
+    ctx.save();
+    if (obs.blasted) {
+      ctx.translate(obs.x + obs.w / 2, obs.y + obs.h / 2);
+      ctx.rotate(obs.rotation);
+      ctx.translate(-(obs.x + obs.w / 2), -(obs.y + obs.h / 2));
+    }
+
+    if (obs.type === 'aitai_fog') {
+      if (obs.state === 'frozen_platform') {
+        // 氷結した靉靆足場
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.5;
+        roundRect(ctx, obs.x, obs.y, obs.w, obs.h * 0.65, 10, true, true);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('❄️氷結靉靆足場', obs.x + obs.w / 2, obs.y + 19);
+      } else if (obs.state === 'steam_updraft') {
+        // 加熱された上昇気流
+        const grad = ctx.createLinearGradient(0, obs.y + obs.h, 0, obs.y - 70);
+        grad.addColorStop(0, 'rgba(251, 146, 60, 0.65)');
+        grad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(obs.x + 10, obs.y - 70, obs.w - 20, obs.h + 70);
+        ctx.fillStyle = '#ffedd5';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🔥上昇気流↑↑', obs.x + obs.w / 2, obs.y + 16);
+      } else {
+        // たなびく濃霧「靉靆」
+        drawStylizedAitaiCloud(obs.x, obs.y, obs.w, obs.h, 'rgba(226, 232, 240, 0.78)');
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('靉靆（濃霧）', obs.x + obs.w / 2, obs.y + obs.h / 2 + 4);
+      }
+    } else if (obs.type === 'fire_wall' && !obs.cleared) {
+      // 熱波バリア（赤）
+      const fireGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
+      fireGrad.addColorStop(0, '#fde047');
+      fireGrad.addColorStop(0.5, '#f97316');
+      fireGrad.addColorStop(1, '#dc2626');
+      ctx.fillStyle = fireGrad;
+      roundRect(ctx, obs.x, obs.y, obs.w, obs.h, 8, true, false);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('熱壁', obs.x + obs.w / 2, obs.y + obs.h / 2 + 5);
+    } else if (obs.type === 'ice_block' && !obs.cleared) {
+      // 氷結壁（青）
+      const iceGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.w, obs.y + obs.h);
+      iceGrad.addColorStop(0, '#e0f2fe');
+      iceGrad.addColorStop(0.5, '#38bdf8');
+      iceGrad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = iceGrad;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      roundRect(ctx, obs.x, obs.y, obs.w, obs.h, 8, true, true);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('氷壁', obs.x + obs.w / 2, obs.y + obs.h / 2 + 5);
+    } else if (obs.type === 'nosy_crowd') {
+      // お節介な群衆（説教おじさん達）
+      drawNosyCrowd(obs);
+    }
+
+    ctx.restore();
+  });
+
+  // 6. 主人公（ペルチェ靉靆を掛けた傍若無人キャラクター）描画
+  drawPlayer();
+
+  // 7. パーティクル描画
+  particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // 8. 濃霧（靉靆）突入時の画面曇りエフェクト
+  if (gameState.fogBlindness > 0.01) {
+    ctx.save();
+    ctx.fillStyle = `rgba(226, 232, 240, ${gameState.fogBlindness * 0.72})`;
+    ctx.fillRect(0, 0, width, height);
+    if (gameState.fogBlindness > 0.35) {
+      ctx.fillStyle = `rgba(30, 41, 59, ${gameState.fogBlindness})`;
+      ctx.font = '900 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('靉靆たる濃霧で前が見えん！！', width / 2, height * 0.42);
+    }
+    ctx.restore();
+  }
+
+  // 9. フローティング漢字・セリフ描画
+  floatingTexts.forEach(ft => {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ft.life * 1.3);
+    ctx.font = '900 15px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.strokeStyle = '#090b16';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+// 浮世絵風の「靉靆（たなびく雲）」描画ヘルパー
+function drawStylizedAitaiCloud(x, y, w, h, fillStyle) {
+  ctx.save();
+  ctx.fillStyle = fillStyle;
+  const barH = h * 0.36;
+  // 上段のたなびき
+  roundRect(ctx, x + w * 0.1, y, w * 0.85, barH, barH / 2, true, false);
+  // 中段のつなぎ
+  roundRect(ctx, x + w * 0.25, y + barH * 0.8, w * 0.45, barH * 0.9, barH / 2, true, false);
+  // 下段のたなびき
+  roundRect(ctx, x, y + barH * 1.5, w * 0.9, barH, barH / 2, true, false);
+  ctx.restore();
+}
+
+// 主人公描画（大股で傍若無人に歩く＋巨大ペルチェ靉靆メガネ）
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // 極性反転ショックウェーブリング
+  if (player.waveTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = gameState.polarity === 'cold' ? '#38bdf8' : '#f97316';
+    ctx.lineWidth = 4;
+    ctx.globalAlpha = player.waveTimer / 0.32;
+    ctx.beginPath();
+    ctx.arc(6, -4, player.waveRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // フィーバー時の虹色オーラ
+  if (gameState.isFever) {
+    ctx.save();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + 8 + Math.sin(player.capeWave) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 傍若無人マント（後ろになびく）
+  ctx.fillStyle = gameState.isFever ? '#ec4899' : '#7e22ce';
+  ctx.beginPath();
+  ctx.moveTo(-6, -8);
+  ctx.lineTo(-34, -2 + Math.sin(player.capeWave) * 6);
+  ctx.lineTo(-28, 16 + Math.cos(player.capeWave) * 5);
+  ctx.lineTo(-4, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // 大股歩きの脚アニメーション
+  const legSwing = Math.sin(player.stridePhase) * 11;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  // 後ろ脚
+  ctx.beginPath();
+  ctx.moveTo(-2, 10);
+  ctx.lineTo(-4 - legSwing, 22);
+  ctx.stroke();
+  // 前脚
+  ctx.beginPath();
+  ctx.moveTo(4, 10);
+  ctx.lineTo(6 + legSwing, 22);
+  ctx.stroke();
+
+  // 胴体（ふんぞり返り姿勢）
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  roundRect(ctx, -12, -10, 24, 22, 8, true, true);
+
+  // 頭部
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.arc(2, -16, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 不敵な笑み（口）
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(6, -13, 4, 0.1 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // ★主役アイテム：「ペルチェ靉靆（巨大熱電変換メガネ）」★
+  const lensColor = gameState.isFever
+    ? '#facc15'
+    : (gameState.polarity === 'cold' ? '#00f2fe' : '#ff4d00');
+  const glowColor = gameState.isFever
+    ? 'rgba(250, 204, 21, 0.9)'
+    : (gameState.polarity === 'cold' ? 'rgba(56, 189, 248, 0.9)' : 'rgba(249, 115, 22, 0.9)');
+
+  ctx.save();
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = lensColor;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  // メガネレンズ（四角く存在感抜群）
+  roundRect(ctx, 1, -23, 15, 9, 2.5, true, true);
+  // 放熱フィン（ペルチェ素子らしさ）
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(-4, -21, 5, 2);
+  ctx.fillRect(-4, -17, 5, 2);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+// お節介な群衆描画
+function drawNosyCrowd(obs) {
+  ctx.save();
+  // 2人組の説教おじさんシルエット
+  [0, 22].forEach((offsetX, idx) => {
+    const cx = obs.x + 16 + offsetX;
+    const cy = obs.y + obs.h;
+    ctx.fillStyle = idx === 0 ? '#475569' : '#64748b';
+    roundRect(ctx, cx - 10, cy - 28, 20, 28, 6, true, false);
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 35, 8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 吹き出し「コラ！」「常識を！」
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, obs.x + 2, obs.y - 22, 52, 18, 6, true, false);
+  ctx.fillStyle = '#dc2626';
+  ctx.font = '900 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('無礼者め！', obs.x + 28, obs.y - 9);
+  ctx.restore();
+}
+
+// 角丸矩形ヘルパー
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+/**
+ * ============================================================================
+ * アニメーションループ
+ * ============================================================================
+ */
+let lastTime = 0;
+function gameLoop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(gameLoop);
+}
+
+/**
+ * ============================================================================
+ * イベントリスナー（モバイルタッチ & PCキーボード両対応）
+ * ============================================================================
+ */
+// ジャンプボタン（タッチ＆マウス）
+btnJump.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnJump.classList.add('pressed');
+  triggerJumpStart();
+}, { passive: false });
+
+btnJump.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  btnJump.classList.remove('pressed');
+  triggerJumpEnd();
+}, { passive: false });
+
+btnJump.addEventListener('mousedown', () => {
+  btnJump.classList.add('pressed');
+  triggerJumpStart();
+});
+btnJump.addEventListener('mouseup', () => {
+  btnJump.classList.remove('pressed');
+  triggerJumpEnd();
+});
+btnJump.addEventListener('mouseleave', () => {
+  btnJump.classList.remove('pressed');
+  triggerJumpEnd();
+});
+
+// 極性反転ボタン（タッチ＆マウス）
+btnSwitch.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnSwitch.classList.add('pressed');
+  switchPolarity();
+}, { passive: false });
+
+btnSwitch.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  btnSwitch.classList.remove('pressed');
+}, { passive: false });
+
+btnSwitch.addEventListener('mousedown', () => {
+  btnSwitch.classList.add('pressed');
+  switchPolarity();
+});
+btnSwitch.addEventListener('mouseup', () => {
+  btnSwitch.classList.remove('pressed');
+});
+btnSwitch.addEventListener('mouseleave', () => {
+  btnSwitch.classList.remove('pressed');
+});
+
+// キャンバス直接タップでも左半分ジャンプ・右半分極性反転できるようにする
+canvas.addEventListener('touchstart', (e) => {
+  if (!gameState.running) return;
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const touch = e.changedTouches[i];
+    if (touch.clientX < window.innerWidth * 0.5) {
+      triggerJumpStart();
+    } else {
+      switchPolarity();
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  if (!gameState.running) return;
+  e.preventDefault();
+  triggerJumpEnd();
+}, { passive: false });
+
+// キーボード対応（PC確認用）
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    if (!gameState.running && !startOverlay.classList.contains('hidden')) {
+      startGame();
+    } else {
+      triggerJumpStart();
+    }
+  } else if (e.code === 'KeyZ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Enter') {
+    if (gameState.running) switchPolarity();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    triggerJumpEnd();
+  }
+});
+
+// サウンドミュート切替
+soundBtn.addEventListener('click', () => {
+  const isMuted = audio.toggleMute();
+  soundBtn.textContent = isMuted ? '🔇' : '🔊';
+});
+
+// スタート・リトライボタン
+startBtn.addEventListener('click', startGame);
+retryBtn.addEventListener('click', startGame);
+
+// 初期描画＆ループ開始
+window.onload = function () {
+  resizeCanvas();
+  initBgClouds();
+  draw();
+  requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>

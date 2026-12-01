@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>レモンクロック・アドベンチャー</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #1a1a2e;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 600px;
+    height: 100%;
+    max-height: 800px;
+    background: linear-gradient(180deg, #16213e 0%, #0f3460 70%, #e94560 100%);
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    font-weight: bold;
+    font-size: 18px;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+  }
+  .badge {
+    background: rgba(0, 0, 0, 0.5);
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  #slow-gauge-container {
+    position: absolute;
+    top: 55px;
+    left: 15px;
+    width: 150px;
+    height: 10px;
+    background: rgba(0,0,0,0.5);
+    border-radius: 5px;
+    overflow: hidden;
+    display: none;
+  }
+  #slow-gauge {
+    width: 100%;
+    height: 100%;
+    background: #00f2fe;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    z-index: 10;
+  }
+  h1 {
+    font-size: 28px;
+    margin-bottom: 10px;
+    color: #ffe600;
+    text-shadow: 0 0 10px rgba(255, 230, 0, 0.6);
+  }
+  p {
+    font-size: 15px;
+    line-height: 1.6;
+    color: #e2e8f0;
+    margin-bottom: 24px;
+  }
+  button {
+    background: linear-gradient(45deg, #facc15, #f59e0b);
+    color: #1e293b;
+    border: none;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(250, 204, 21, 0.4);
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: scale(0.95);
+  }
+  #sound-btn {
+    pointer-events: auto;
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    padding: 6px 12px;
+    font-size: 14px;
+    box-shadow: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+  
+  <div id="ui-layer">
+    <div class="badge">🍋 SCORE: <span id="score-val">0</span></div>
+    <button id="sound-btn">🔊 ON</button>
+  </div>
+  
+  <div id="slow-gauge-container">
+    <div id="slow-gauge"></div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="title-text">🍋 レモンクロック・冒険 ⏰</h1>
+    <p id="desc-text">
+      画面タップでジャンプ（2段ジャンプ可）！<br>
+      🍋 <strong>レモン</strong>：スコアUP！<br>
+      ⏰ <strong>時計</strong>：時間がスローになる！<br>
+      🔺 <strong>トゲ</strong>を避けてどこまで進めるか挑戦しよう！
+    </p>
+    <button id="start-btn">冒険を始める</button>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. Web Audio API (BGM & 効果音ジェネレーター)
+// ==========================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.isMuted = false;
+    this.bgmTimer = null;
+    this.step = 0;
+    // 冒険風チップチューンメロディ (周波数Hz)
+    this.melody = [
+      523.25, 0, 659.25, 783.99, 659.25, 0, 523.25, 587.33,
+      659.25, 0, 523.25, 440.00, 392.00, 0, 440.00, 493.88,
+      523.25, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 523.25,
+      587.33, 659.25, 587.33, 493.88, 523.25, 0, 0, 0
+    ];
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+    if (this.isMuted || !this.ctx || freq === 0) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  }
+
+  playJump(isDouble) {
+    this.playTone(isDouble ? 400 : 280, 'square', 0.15, 0.08, isDouble ? 750 : 550);
+  }
+
+  playLemon() {
+    this.playTone(987.77, 'sine', 0.08, 0.12);
+    setTimeout(() => this.playTone(1318.51, 'sine', 0.18, 0.12), 70);
+  }
+
+  playClock() {
+    this.playTone(800, 'triangle', 0.4, 0.15, 200);
+  }
+
+  playGameOver() {
+    const notes = [440, 415.30, 392.00, 369.99];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'sawtooth', 0.2, 0.1), i * 140);
+    });
+  }
+
+  startBGM() {
+    this.stopBGM();
+    this.step = 0;
+    this.bgmTimer = setInterval(() => {
+      if (!this.isMuted && gameState === 'PLAYING') {
+        const freq = this.melody[this.step % this.melody.length];
+        // スロー中はBGMのピッチも下がる演出
+        const pitchMod = slowTimer > 0 ? 0.75 : 1.0;
+        this.playTone(freq * pitchMod, 'triangle', 0.14, 0.05);
+        this.step++;
+      }
+    }, 170);
+  }
+
+  stopBGM() {
+    if (this.bgmTimer) clearInterval(this.bgmTimer);
+  }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================
+// 2. ゲームロジック & 描画処理
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score-val');
+const overlay = document.getElementById('overlay');
+const titleText = document.getElementById('title-text');
+const descText = document.getElementById('desc-text');
+const startBtn = document.getElementById('start-btn');
+const soundBtn = document.getElementById('sound-btn');
+const slowGaugeContainer = document.getElementById('slow-gauge-container');
+const slowGauge = document.getElementById('slow-gauge');
+
+let width, height, groundY;
+let gameState = 'START'; // START, PLAYING, GAMEOVER
+let score = 0;
+let baseSpeed = 5;
+let slowTimer = 0;
+const MAX_SLOW = 300; // フレーム数 (約5秒)
+
+// プレイヤー（冒険者）
+const player = {
+  x: 60,
+  y: 0,
+  size: 34,
+  vy: 0,
+  gravity: 0.65,
+  jumpPower: -12.5,
+  jumps: 0,
+  maxJumps: 2
+};
+
+let entities = []; // 障害物・レモン・時計
+let particles = []; // エフェクト
+let bgStars = [];
+let frameCount = 0;
+
+function resize() {
+  const container = document.getElementById('game-container');
+  width = canvas.width = container.clientWidth;
+  height = canvas.height = container.clientHeight;
+  groundY = height - 80;
+  if (gameState === 'START') {
+    player.y = groundY - player.size;
+  }
+}
+window.addEventListener('resize', resize);
+resize();
+
+// 背景の星生成
+for (let i = 0; i < 30; i++) {
+  bgStars.push({
+    x: Math.random() * width,
+    y: Math.random() * (height - 120),
+    size: Math.random() * 2 + 1,
+    speed: Math.random() * 0.5 + 0.2
+  });
+}
+
+function resetGame() {
+  score = 0;
+  baseSpeed = 5.5;
+  slowTimer = 0;
+  frameCount = 0;
+  entities = [];
+  particles = [];
+  player.y = groundY - player.size;
+  player.vy = 0;
+  player.jumps = 0;
+  scoreEl.textContent = '0';
+  slowGaugeContainer.style.display = 'none';
+  gameState = 'PLAYING';
+  overlay.style.display = 'none';
+  sound.init();
+  sound.startBGM();
+}
+
+function jump() {
+  if (gameState !== 'PLAYING') return;
+  if (player.jumps < player.maxJumps) {
+    player.vy = player.jumpPower;
+    player.jumps++;
+    sound.playJump(player.jumps === 2);
+    createParticles(player.x + player.size / 2, player.y + player.size, '#ffffff', 6);
+  }
+}
+
+function createParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: x,
+      y: y,
+      vx: (Math.random() - 0.5) * 6,
+      vy: (Math.random() - 0.5) * 6,
+      life: 25,
+      color: color
+    });
+  }
+}
+
+function spawnEntity() {
+  const rand = Math.random();
+  let type = 'SPIKE';
+  let y = groundY - 30;
+  let size = 30;
+
+  if (rand < 0.45) {
+    // レモン (空中か地上)
+    type = 'LEMON';
+    y = groundY - 35 - (Math.random() > 0.4 ? Math.random() * 110 : 0);
+  } else if (rand < 0.55) {
+    // 時計 (レアアイテム)
+    type = 'CLOCK';
+    y = groundY - 50 - Math.random() * 90;
+  } else {
+    // トゲ (障害物)
+    type = 'SPIKE';
+    y = groundY - 32;
+  }
+
+  entities.push({
+    x: width + 40,
+    y: y,
+    size: size,
+    type: type
+  });
+}
+
+function update() {
+  if (gameState !== 'PLAYING') return;
+
+  frameCount++;
+  const timeScale = slowTimer > 0 ? 0.45 : 1.0;
+
+  if (slowTimer > 0) {
+    slowTimer--;
+    slowGaugeContainer.style.display = 'block';
+    slowGauge.style.width = (slowTimer / MAX_SLOW * 100) + '%';
+    if (slowTimer <= 0) {
+      slowGaugeContainer.style.display = 'none';
+    }
+  }
+
+  // 徐々にスピードアップ
+  const currentSpeed = (baseSpeed + Math.min(score * 0.05, 6)) * timeScale;
+
+  // プレイヤー物理演算
+  player.vy += player.gravity;
+  player.y += player.vy;
+
+  if (player.y >= groundY - player.size) {
+    player.y = groundY - player.size;
+    player.vy = 0;
+    player.jumps = 0;
+  }
+
+  // アイテム・障害物スポーン
+  const spawnInterval = Math.max(45, Math.floor(85 / timeScale));
+  if (frameCount % spawnInterval === 0) {
+    spawnEntity();
+  }
+
+  // エンティティ更新と当たり判定
+  for (let i = entities.length - 1; i >= 0; i--) {
+    const e = entities[i];
+    e.x -= currentSpeed;
+
+    // 当たり判定 (少し甘めに設定)
+    const pad = 6;
+    if (
+      player.x + pad < e.x + e.size - pad &&
+      player.x + player.size - pad > e.x + pad &&
+      player.y + pad < e.y + e.size - pad &&
+      player.y + player.size - pad > e.y + pad
+    ) {
+      if (e.type === 'LEMON') {
+        score += 10;
+        scoreEl.textContent = score;
+        sound.playLemon();
+        createParticles(e.x + 15, e.y + 15, '#ffe600', 10);
+        entities.splice(i, 1);
+        continue;
+      } else if (e.type === 'CLOCK') {
+        slowTimer = MAX_SLOW;
+        score += 5;
+        scoreEl.textContent = score;
+        sound.playClock();
+        createParticles(e.x + 15, e.y + 15, '#00f2fe', 14);
+        entities.splice(i, 1);
+        continue;
+      } else if (e.type === 'SPIKE') {
+        gameOver();
+        return;
+      }
+    }
+
+    // 画面外削除＆距離ボーナス
+    if (e.x + e.size < 0) {
+      if (e.type === 'SPIKE') {
+        score += 1;
+        scoreEl.textContent = score;
+      }
+      entities.splice(i, 1);
+    }
+  }
+
+  // パーティクル更新
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // 背景星スクロール
+  bgStars.forEach(s => {
+    s.x -= s.speed * timeScale;
+    if (s.x < 0) s.x = width;
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, width, height);
+
+  // スローモーション中の画面フィルター演出
+  if (slowTimer > 0) {
+    ctx.fillStyle = 'rgba(0, 242, 254, 0.12)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // 背景の星
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  bgStars.forEach(s => {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 地面
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, groundY, width, height - groundY);
+  ctx.fillStyle = slowTimer > 0 ? '#00f2fe' : '#e94560';
+  ctx.fillRect(0, groundY, width, 4);
+
+  // エンティティ描画 (絵文字活用)
+  ctx.font = '30px sans-serif';
+  ctx.textBaseline = 'top';
+  entities.forEach(e => {
+    if (e.type === 'LEMON') {
+      ctx.fillText('🍋', e.x, e.y);
+    } else if (e.type === 'CLOCK') {
+      ctx.fillText('⏰', e.x, e.y);
+    } else if (e.type === 'SPIKE') {
+      // トゲ描画
+      ctx.fillStyle = '#ff2a5f';
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y + e.size);
+      ctx.lineTo(e.x + e.size / 2, e.y);
+      ctx.lineTo(e.x + e.size, e.y + e.size);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+
+  // プレイヤー描画（冒険者アイコン）
+  ctx.font = '34px sans-serif';
+  ctx.save();
+  // ジャンプ中は少し傾く演出
+  const centerX = player.x + player.size / 2;
+  const centerY = player.y + player.size / 2;
+  ctx.translate(centerX, centerY);
+  ctx.rotate(player.vy * 0.02);
+  ctx.fillText('🏃', -player.size / 2, -player.size / 2);
+  ctx.restore();
+
+  // パーティクル描画
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life / 25;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1.0;
+}
+
+function gameOver() {
+  gameState = 'GAMEOVER';
+  sound.stopBGM();
+  sound.playGameOver();
+  titleText.textContent = '💥 GAME OVER 💥';
+  descText.innerHTML = `今回のスコア: <strong style="font-size:24px; color:#ffe600;">${score}</strong><br>時計の力で時間を操りハイスコアを目指そう！`;
+  startBtn.textContent = 'もう一度冒険する';
+  overlay.style.display = 'flex';
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ==========================================
+// 3. イベントリスナー（スマホタッチ＆PC対応）
+// ==========================================
+startBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  resetGame();
+});
+
+soundBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.init();
+  sound.isMuted = !sound.isMuted;
+  soundBtn.textContent = sound.isMuted ? '🔇 OFF' : '🔊 ON';
+});
+
+window.addEventListener('touchstart', (e) => {
+  if (e.target.tagName !== 'BUTTON') {
+    jump();
+  }
+}, { passive: true });
+
+window.addEventListener('mousedown', (e) => {
+  if (e.target.tagName !== 'BUTTON') {
+    jump();
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    if (gameState === 'PLAYING') jump();
+    else resetGame();
+  }
+});
+
+// 初回描画ループ開始
+loop();
+</script>
+</body>
+</html>

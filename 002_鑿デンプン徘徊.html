@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>澱粉迷宮と鑿の彫刻師</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #121016;
+    color: #e8e4d9;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  header {
+    width: 100%;
+    max-width: 420px;
+    padding: 8px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1d1a24;
+    border-bottom: 2px solid #383247;
+    font-size: 13px;
+  }
+  .stat-box {
+    display: flex;
+    gap: 10px;
+    font-weight: bold;
+  }
+  .badge {
+    background: #2b2636;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid #4a425e;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 400px;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: auto 0;
+  }
+  canvas {
+    background: #1a1820;
+    border: 3px solid #4e463e;
+    border-radius: 8px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+    width: 94vw;
+    height: 94vw;
+    max-width: 390px;
+    max-height: 390px;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 13, 20, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    border-radius: 8px;
+    z-index: 10;
+  }
+  #overlay h1 {
+    font-size: 22px;
+    margin: 0 0 10px;
+    color: #f2c94c;
+    letter-spacing: 1px;
+  }
+  #overlay p {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #ccc6ba;
+    margin: 0 0 18px;
+  }
+  .btn {
+    background: linear-gradient(135deg, #d97724, #b54918);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 25px;
+    box-shadow: 0 4px 12px rgba(217, 119, 36, 0.4);
+    cursor: pointer;
+  }
+  .btn:active {
+    transform: scale(0.96);
+  }
+  #controls {
+    width: 100%;
+    max-width: 360px;
+    padding: 8px 16px 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: 54px 54px;
+    gap: 8px;
+  }
+  .ctrl-btn {
+    background: #282433;
+    border: 2px solid #453e57;
+    border-radius: 12px;
+    color: #f0ece1;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 0 #16131c;
+  }
+  .ctrl-btn:active {
+    background: #3d364f;
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #16131c;
+  }
+  .ctrl-nomi {
+    background: #473226;
+    border-color: #a86438;
+    color: #ffd0a6;
+    font-size: 14px;
+    flex-direction: column;
+    line-height: 1.1;
+  }
+  #sound-toggle {
+    background: none;
+    border: 1px solid #555;
+    color: #ddd;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="stat-box">
+    <span class="badge" id="floor-disp">地下 1 階</span>
+    <span class="badge" id="key-disp">🪨 破片残り:3</span>
+  </div>
+  <button id="sound-toggle">🔊 音ON</button>
+</header>
+
+<div id="game-container">
+  <canvas id="canvas" width="390" height="390"></canvas>
+  <div id="overlay">
+    <h1>澱粉迷宮と鑿の彫刻師</h1>
+    <p>
+      暗闇を<b>徘徊</b>する『澱粉の塊』を避けつつ、<br>
+      <b>鑿（のみ）</b>で岩塊を彫り砕いて『脱出の鍵』を探せ！<br><br>
+      ・岩塊に向かって移動 or「鑿」で掘削<br>
+      ・澱粉の粘液を踏むと足が遅くなる<br>
+      ・鑿で彫る音は徘徊する怪物に気づかれる！
+    </p>
+    <button class="btn" id="start-btn">迷宮へ入る</button>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="ctrl-btn ctrl-nomi" id="btn-chisel">🔨 鑿で彫る<span style="font-size:10px">(正面削り)</span></button>
+  <button class="ctrl-btn" id="btn-up">▲</button>
+  <button class="ctrl-btn ctrl-nomi" id="btn-decoy">🪨 破片投げ<span style="font-size:10px">(音で誘導)</span></button>
+  <button class="ctrl-btn" id="btn-left">◀</button>
+  <button class="ctrl-btn" id="btn-down">▼</button>
+  <button class="ctrl-btn" id="btn-right">▶</button>
+</div>
+
+<script>
+// ==========================================
+// Web Audio API サウンドエンジン (BGM & SE)
+// ==========================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+    this.bgmTimer = null;
+    this.step = 0;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggle() {
+    this.enabled = !this.enabled;
+    if (!this.enabled) {
+      this.stopBGM();
+    } else if (gameRunning) {
+      this.startBGM();
+    }
+    return this.enabled;
+  }
+
+  playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playChisel(breakRock = false) {
+    this.playTone(920, 'triangle', 0.08, 0.25, 280);
+    setTimeout(() => {
+      this.playTone(breakRock ? 140 : 220, 'sawtooth', breakRock ? 0.22 : 0.1, 0.2, 60);
+    }, 30);
+  }
+
+  playStarch() {
+    this.playTone(180, 'sine', 0.18, 0.2, 340);
+    setTimeout(() => this.playTone(260, 'sine', 0.15, 0.15, 120), 60);
+  }
+
+  playAlert() {
+    this.playTone(440, 'sawtooth', 0.12, 0.22, 620);
+    setTimeout(() => this.playTone(580, 'sawtooth', 0.2, 0.25, 880), 110);
+  }
+
+  playSuccess() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'triangle', 0.22, 0.2), i * 85);
+    });
+  }
+
+  playGameOver() {
+    const notes = [300, 260, 210, 140];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'sawtooth', 0.3, 0.22, n * 0.8), i * 160);
+    });
+  }
+
+  startBGM() {
+    this.stopBGM();
+    if (!this.enabled) return;
+    const bassLine = [110, 110, 130.81, 103.83, 98, 98, 116.54, 82.41];
+    const leadLine = [0, 329.63, 0, 311.13, 0, 293.66, 349.23, 0];
+    this.bgmTimer = setInterval(() => {
+      if (!this.enabled || !gameRunning) return;
+      const b = bassLine[this.step % bassLine.length];
+      this.playTone(b, 'triangle', 0.28, 0.08);
+      const l = leadLine[this.step % leadLine.length];
+      if (l > 0) {
+        this.playTone(l, 'sine', 0.25, 0.05);
+      }
+      this.step++;
+    }, 340);
+  }
+
+  stopBGM() {
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================
+// ゲームロジック
+// ==========================================
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const GRID = 13;
+const TILE = canvas.width / GRID;
+
+let map = [];
+let floor = 1;
+let hasKey = false;
+let gameRunning = false;
+let decoys = [];
+let particles = [];
+let floatingTexts = [];
+
+let player = {
+  x: 1, y: 1,
+  dirX: 0, dirY: 1,
+  slowTimer: 0,
+  decoyCount: 3
+};
+
+let stalkers = [];
+let lastTime = 0;
+let enemyMoveAccum = 0;
+
+// 互換性の高い角丸矩形描画ヘルパー
+function drawRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function addEffect(x, y, text, color = '#fff') {
+  floatingTexts.push({ x: x * TILE + TILE / 2, y: y * TILE, text, color, life: 45 });
+}
+
+function spawnParticles(gx, gy, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: gx * TILE + TILE / 2,
+      y: gy * TILE + TILE / 2,
+      vx: (Math.random() - 0.5) * 5,
+      vy: (Math.random() - 0.5) * 5,
+      color,
+      life: 22
+    });
+  }
+}
+
+function generateLevel() {
+  hasKey = false;
+  player.x = 1;
+  player.y = 1;
+  player.dirX = 0;
+  player.dirY = 1;
+  player.slowTimer = 0;
+  player.decoyCount = 2 + Math.min(2, floor);
+  decoys = [];
+  particles = [];
+  floatingTexts = [];
+
+  map = Array.from({ length: GRID }, (_, y) =>
+    Array.from({ length: GRID }, (_, x) => {
+      if (x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) return 1;
+      if (x % 2 === 0 && y % 2 === 0) return 1;
+      return 0;
+    })
+  );
+
+  let rockCandidates = [];
+  for (let y = 1; y < GRID - 1; y++) {
+    for (let x = 1; x < GRID - 1; x++) {
+      if (map[y][x] === 0 && !(x <= 2 && y <= 2)) {
+        const r = Math.random();
+        if (r < 0.34) {
+          map[y][x] = { type: 2, hp: 2 };
+          rockCandidates.push({ x, y });
+        } else if (r < 0.48) {
+          map[y][x] = 4;
+        }
+      }
+    }
+  }
+
+  if (rockCandidates.length === 0) {
+    map[GRID - 3][GRID - 2] = { type: 3, hp: 2 };
+  } else {
+    const keyRock = rockCandidates[Math.floor(Math.random() * rockCandidates.length)];
+    map[keyRock.y][keyRock.x] = { type: 3, hp: 2 };
+  }
+
+  map[GRID - 2][GRID - 2] = 5;
+
+  stalkers = [];
+  const enemyCount = Math.min(4, 1 + Math.floor((floor + 1) / 2));
+  for (let i = 0; i < enemyCount; i++) {
+    let ex, ey;
+    do {
+      ex = 2 + Math.floor(Math.random() * (GRID - 4));
+      ey = 2 + Math.floor(Math.random() * (GRID - 4));
+    } while ((ex < 5 && ey < 5) || map[ey][ex] !== 0);
+
+    stalkers.push({
+      x: ex,
+      y: ey,
+      state: 'wander',
+      targetX: ex,
+      targetY: ey,
+      alertTimer: 0
+    });
+  }
+
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById('floor-disp').textContent = `地下 ${floor} 階`;
+  const keyDisp = document.getElementById('key-disp');
+  if (hasKey) {
+    keyDisp.textContent = '🔑 鍵所持！階段へ';
+    keyDisp.style.color = '#f2c94c';
+  } else {
+    keyDisp.textContent = `🪨 破片残り:${player.decoyCount}`;
+    keyDisp.style.color = '#e8e4d9';
+  }
+}
+
+function getTileType(x, y) {
+  if (x < 0 || y < 0 || x >= GRID || y >= GRID) return 1;
+  const cell = map[y][x];
+  return typeof cell === 'object' ? cell.type : cell;
+}
+
+function useChisel(tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) return false;
+  const cell = map[ty][tx];
+  if (typeof cell === 'object' && (cell.type === 2 || cell.type === 3)) {
+    cell.hp--;
+    alertStalkersNear(tx, ty, 6);
+
+    if (cell.hp <= 0) {
+      sound.playChisel(true);
+      spawnParticles(tx, ty, '#b89f82', 12);
+      if (cell.type === 3) {
+        map[ty][tx] = 0;
+        hasKey = true;
+        sound.playSuccess();
+        addEffect(tx, ty, '鍵を彫り出した！', '#f2c94c');
+      } else {
+        map[ty][tx] = Math.random() < 0.25 ? 4 : 0;
+        addEffect(tx, ty, '砕石！', '#d4c4a8');
+      }
+      updateHUD();
+    } else {
+      sound.playChisel(false);
+      spawnParticles(tx, ty, '#8c7a65', 6);
+      addEffect(tx, ty, 'カキン！(残り1)', '#ffd0a6');
+    }
+    return true;
+  }
+  return false;
+}
+
+function throwDecoy() {
+  if (!gameRunning || player.decoyCount <= 0) return;
+  let tx = player.x + player.dirX * 3;
+  let ty = player.y + player.dirY * 3;
+  tx = Math.max(1, Math.min(GRID - 2, tx));
+  ty = Math.max(1, Math.min(GRID - 2, ty));
+
+  player.decoyCount--;
+  sound.playTone(600, 'sine', 0.1, 0.2, 200);
+  decoys.push({ x: tx, y: ty, timer: 180 });
+  alertStalkersNear(tx, ty, 9);
+  addEffect(tx, ty, 'ｶﾗﾝｯ!(音誘導)', '#7dd3fc');
+  updateHUD();
+}
+
+function alertStalkersNear(sx, sy, radius) {
+  let alertedAny = false;
+  stalkers.forEach(s => {
+    const dist = Math.hypot(s.x - sx, s.y - sy);
+    if (dist <= radius) {
+      if (s.state !== 'alert') alertedAny = true;
+      s.state = 'alert';
+      s.targetX = sx;
+      s.targetY = sy;
+      s.alertTimer = 140;
+    }
+  });
+  if (alertedAny) sound.playAlert();
+}
+
+function movePlayer(dx, dy) {
+  if (!gameRunning) return;
+  player.dirX = dx;
+  player.dirY = dy;
+
+  if (player.slowTimer > 0) {
+    player.slowTimer--;
+    if (player.slowTimer % 2 === 1) {
+      sound.playStarch();
+      addEffect(player.x, player.y, 'ネバネバ…!', '#a3e635');
+      return;
+    }
+  }
+
+  const nx = player.x + dx;
+  const ny = player.y + dy;
+  const t = getTileType(nx, ny);
+
+  if (t === 2 || t === 3) {
+    useChisel(nx, ny);
+    return;
+  }
+
+  if (t === 0 || t === 4 || t === 5) {
+    player.x = nx;
+    player.y = ny;
+
+    if (t === 4) {
+      player.slowTimer = 3;
+      sound.playStarch();
+      addEffect(nx, ny, '澱粉に足を取られた！', '#bef264');
+    } else if (t === 5) {
+      if (hasKey) {
+        sound.playSuccess();
+        floor++;
+        addEffect(nx, ny, '次の階層へ！', '#fde047');
+        generateLevel();
+      } else {
+        addEffect(nx, ny, '鍵が必要だ！', '#fca5a5');
+      }
+    }
+    checkCollision();
+  }
+}
+
+function updateStalkers() {
+  stalkers.forEach(s => {
+    const distToPlayer = Math.hypot(s.x - player.x, s.y - player.y);
+    if (distToPlayer <= 3.2) {
+      if (s.state !== 'alert') sound.playAlert();
+      s.state = 'alert';
+      s.targetX = player.x;
+      s.targetY = player.y;
+      s.alertTimer = 100;
+    }
+
+    if (s.state === 'alert') {
+      s.alertTimer--;
+      if (s.alertTimer <= 0) s.state = 'wander';
+    }
+
+    const dirs = [
+      { dx: 1, dy: 0 }, { dx: -1, dy: 0 },
+      { dx: 0, dy: 1 }, { dx: 0, dy: -1 }
+    ];
+    const validMoves = dirs.filter(d => {
+      const t = getTileType(s.x + d.dx, s.y + d.dy);
+      return t === 0 || t === 4 || t === 5;
+    });
+
+    if (validMoves.length > 0) {
+      let chosen;
+      if (s.state === 'alert') {
+        validMoves.sort((a, b) => {
+          const da = Math.hypot((s.x + a.dx) - s.targetX, (s.y + a.dy) - s.targetY);
+          const db = Math.hypot((s.x + b.dx) - s.targetX, (s.y + b.dy) - s.targetY);
+          return da - db;
+        });
+        chosen = Math.random() < 0.8 ? validMoves[0] : validMoves[Math.floor(Math.random() * validMoves.length)];
+      } else {
+        chosen = validMoves[Math.floor(Math.random() * validMoves.length)];
+      }
+      s.x += chosen.dx;
+      s.y += chosen.dy;
+
+      if (map[s.y][s.x] === 0 && Math.random() < 0.14) {
+        map[s.y][s.x] = 4;
+      }
+    }
+  });
+  checkCollision();
+}
+
+function checkCollision() {
+  for (const s of stalkers) {
+    if (s.x === player.x && s.y === player.y) {
+      gameOver();
+      return;
+    }
+  }
+}
+
+function gameOver() {
+  gameRunning = false;
+  sound.stopBGM();
+  sound.playGameOver();
+  const overlay = document.getElementById('overlay');
+  overlay.innerHTML = `
+    <h1 style="color:#ef4444;">澱粉に飲み込まれた…</h1>
+    <p>到達記録：<b>地下 ${floor} 階</b><br>徘徊する塊に捕まってしまった！</p>
+    <button class="btn" id="retry-btn">もう一度挑む</button>
+  `;
+  overlay.style.display = 'flex';
+  document.getElementById('retry-btn').onclick = startGame;
+}
+
+// ==========================================
+// 描画ループ
+// ==========================================
+function draw() {
+  if (!map || map.length === 0) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const px = x * TILE;
+      const py = y * TILE;
+      const cell = map[y][x];
+      const type = typeof cell === 'object' ? cell.type : cell;
+
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#1f1c26' : '#23202b';
+      ctx.fillRect(px, py, TILE, TILE);
+
+      if (type === 1) {
+        ctx.fillStyle = '#383342';
+        ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+        ctx.strokeStyle = '#4e475c';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      } else if (type === 2 || type === 3) {
+        ctx.fillStyle = cell.hp === 2 ? '#786652' : '#594b3c';
+        drawRoundRect(px + 3, py + 3, TILE - 6, TILE - 6, 6);
+        ctx.fill();
+
+        ctx.strokeStyle = '#362d23';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + 8, py + 8);
+        ctx.lineTo(px + TILE - 10, py + TILE - 10);
+        if (cell.hp === 1) {
+          ctx.moveTo(px + TILE - 8, py + 8);
+          ctx.lineTo(px + 10, py + TILE - 10);
+        }
+        ctx.stroke();
+      } else if (type === 4) {
+        ctx.fillStyle = 'rgba(190, 242, 100, 0.32)';
+        ctx.beginPath();
+        ctx.arc(px + TILE / 2, py + TILE / 2, TILE * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === 5) {
+        ctx.fillStyle = hasKey ? '#eab308' : '#52525b';
+        ctx.fillRect(px + 5, py + 5, TILE - 10, TILE - 10);
+        ctx.fillStyle = '#18181b';
+        for (let s = 0; s < 3; s++) {
+          ctx.fillRect(px + 7, py + 8 + s * 6, TILE - 14, 3);
+        }
+      }
+    }
+  }
+
+  decoys.forEach(d => {
+    ctx.strokeStyle = `rgba(125, 211, 252, ${d.timer / 180})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(d.x * TILE + TILE / 2, d.y * TILE + TILE / 2, (180 - d.timer) % 24, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // プレイヤー
+  const ppx = player.x * TILE + TILE / 2;
+  const ppy = player.y * TILE + TILE / 2;
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(ppx, ppy, TILE * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(ppx, ppy);
+  ctx.lineTo(ppx + player.dirX * (TILE * 0.45), ppy + player.dirY * (TILE * 0.45));
+  ctx.stroke();
+
+  // 徘徊する澱粉の怪物
+  stalkers.forEach(s => {
+    const spx = s.x * TILE + TILE / 2;
+    const spy = s.y * TILE + TILE / 2;
+    ctx.fillStyle = s.state === 'alert' ? '#f43f5e' : '#d9f99d';
+    ctx.beginPath();
+    ctx.arc(spx, spy, TILE * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#18181b';
+    ctx.beginPath();
+    ctx.arc(spx - 4, spy - 2, 2.5, 0, Math.PI * 2);
+    ctx.arc(spx + 4, spy - 2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (s.state === 'alert') {
+      ctx.fillStyle = '#fda4af';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('!', spx - 2, spy - 12);
+    }
+  });
+
+  particles.forEach(pt => {
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x, pt.y, 4, 4);
+  });
+
+  floatingTexts.forEach(ft => {
+    ctx.fillStyle = ft.color;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+}
+
+function gameLoop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = timestamp - lastTime;
+  lastTime = timestamp;
+
+  if (gameRunning) {
+    enemyMoveAccum += dt;
+    const speed = Math.max(380, 680 - floor * 35);
+    if (enemyMoveAccum >= speed) {
+      enemyMoveAccum = 0;
+      updateStalkers();
+    }
+
+    decoys.forEach(d => d.timer--);
+    decoys = decoys.filter(d => d.timer > 0);
+
+    particles.forEach(pt => {
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      pt.life--;
+    });
+    particles = particles.filter(pt => pt.life > 0);
+
+    floatingTexts.forEach(ft => {
+      ft.y -= 0.4;
+      ft.life--;
+    });
+    floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+  }
+
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  sound.init();
+  floor = 1;
+  generateLevel();
+  gameRunning = true;
+  document.getElementById('overlay').style.display = 'none';
+  sound.startBGM();
+}
+
+document.getElementById('start-btn').onclick = startGame;
+document.getElementById('sound-toggle').onclick = (e) => {
+  sound.init();
+  const on = sound.toggle();
+  e.target.textContent = on ? '🔊 音ON' : '🔇 音OFF';
+};
+
+document.getElementById('btn-up').onclick = () => movePlayer(0, -1);
+document.getElementById('btn-down').onclick = () => movePlayer(0, 1);
+document.getElementById('btn-left').onclick = () => movePlayer(-1, 0);
+document.getElementById('btn-right').onclick = () => movePlayer(1, 0);
+document.getElementById('btn-chisel').onclick = () => {
+  if (gameRunning) useChisel(player.x + player.dirX, player.y + player.dirY);
+};
+document.getElementById('btn-decoy').onclick = throwDecoy;
+
+let touchStartX = 0, touchStartY = 0;
+canvas.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    movePlayer(dx > 0 ? 1 : -1, 0);
+  } else {
+    movePlayer(0, dy > 0 ? 1 : -1);
+  }
+}, { passive: true });
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'w') movePlayer(0, -1);
+  if (e.key === 'ArrowDown' || e.key === 's') movePlayer(0, 1);
+  if (e.key === 'ArrowLeft' || e.key === 'a') movePlayer(-1, 0);
+  if (e.key === 'ArrowRight' || e.key === 'd') movePlayer(1, 0);
+  if (e.key === ' ') useChisel(player.x + player.dirX, player.y + player.dirY);
+});
+
+// 起動時に背景マップを生成しておく
+generateLevel();
+draw();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

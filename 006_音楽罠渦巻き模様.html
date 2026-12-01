@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>渦巻きと罠の音楽堂</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0914;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", system-ui, -apple-system, sans-serif;
+      color: #f6f1e7;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at 50% 45%, #1c1633 0%, #090710 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top HUD */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: max(12px, env(safe-area-inset-top)) 14px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-card {
+      background: rgba(16, 13, 28, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(235, 198, 120, 0.25);
+      border-radius: 16px;
+      padding: 7px 13px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #bfb39b;
+    }
+
+    .hud-val {
+      font-size: 19px;
+      font-weight: 800;
+      color: #fff8eb;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-accent {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffd166;
+      margin-left: 4px;
+    }
+
+    #sound-btn {
+      pointer-events: auto;
+      background: rgba(16, 13, 28, 0.85);
+      border: 1px solid rgba(235, 198, 120, 0.3);
+      color: #fff8eb;
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease;
+    }
+
+    #sound-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* Life & Stage Bar */
+    #status-strip {
+      position: absolute;
+      top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+      left: 0;
+      width: 100%;
+      padding: 0 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+      font-size: 12px;
+    }
+
+    #hearts {
+      display: flex;
+      gap: 4px;
+      font-size: 15px;
+      filter: drop-shadow(0 0 6px rgba(255, 107, 139, 0.6));
+    }
+
+    #stage-pill {
+      background: rgba(255, 209, 102, 0.14);
+      border: 1px solid rgba(255, 209, 102, 0.35);
+      color: #ffe29a;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    /* Bottom Touch Controls */
+    #controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      padding: 10px 14px max(18px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Resonance Gauge */
+    #resonance-wrap {
+      width: min(360px, 90vw);
+      background: rgba(16, 13, 28, 0.82);
+      border: 1px solid rgba(235, 198, 120, 0.25);
+      border-radius: 999px;
+      padding: 5px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    #resonance-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffd166;
+      white-space: nowrap;
+    }
+
+    #resonance-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #resonance-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #ffd166);
+      box-shadow: 0 0 10px rgba(255, 209, 102, 0.65);
+      transition: width 0.12s ease-out;
+    }
+
+    #resonance-fill.ready {
+      background: linear-gradient(90deg, #fde047, #fb923c, #f472b6);
+      box-shadow: 0 0 14px rgba(253, 224, 71, 0.95);
+    }
+
+    /* Button Row */
+    .btn-row {
+      width: min(400px, 94vw);
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      gap: 9px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      height: 60px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 240, 200, 0.28);
+      background: linear-gradient(180deg, rgba(38, 31, 64, 0.9) 0%, rgba(20, 16, 36, 0.95) 100%);
+      color: #f8f3e8;
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ctrl-btn span.sub {
+      font-size: 10px;
+      font-weight: 600;
+      color: #b7acc9;
+      margin-top: 2px;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.93);
+      background: linear-gradient(180deg, rgba(64, 52, 108, 0.95) 0%, rgba(30, 24, 54, 0.98) 100%);
+    }
+
+    #burst-btn {
+      border-color: rgba(255, 209, 102, 0.35);
+      background: linear-gradient(180deg, rgba(48, 38, 30, 0.85) 0%, rgba(26, 20, 22, 0.92) 100%);
+      color: #a89b84;
+    }
+
+    #burst-btn.ready {
+      border: 2px solid #fef08a;
+      background: radial-gradient(circle at 50% 30%, #fde047 0%, #f59e0b 55%, #b45309 100%);
+      color: #1c1104;
+      box-shadow: 0 0 24px rgba(253, 224, 71, 0.75), inset 0 2px 6px rgba(255, 255, 255, 0.7);
+      animation: pulseGlow 1.3s infinite alternate;
+    }
+
+    #burst-btn.ready span.sub {
+      color: #3f2305;
+      font-weight: 800;
+    }
+
+    @keyframes pulseGlow {
+      from { transform: scale(1); }
+      to { transform: scale(1.03); }
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 7, 16, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+      z-index: 30;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: min(400px, 92vw);
+      background: linear-gradient(165deg, rgba(30, 24, 52, 0.96) 0%, rgba(15, 12, 28, 0.98) 100%);
+      border: 1px solid rgba(255, 214, 130, 0.28);
+      border-radius: 26px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.7);
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 209, 102, 0.14);
+      border: 1px solid rgba(255, 209, 102, 0.38);
+      color: #ffd166;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      line-height: 1.3;
+      background: linear-gradient(135deg, #fff9ec 0%, #ffd166 50%, #7dd3fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 900;
+    }
+
+    .intro-text {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #d6cde3;
+      margin: 0 0 14px;
+    }
+
+    .guide-box {
+      text-align: left;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 12px;
+      line-height: 1.65;
+      color: #efeaf7;
+    }
+
+    .guide-box div {
+      margin-bottom: 5px;
+    }
+    .guide-box div:last-child {
+      margin-bottom: 0;
+    }
+
+    .start-btn {
+      width: 100%;
+      padding: 15px 20px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ffd166 0%, #f59e0b 50%, #ec4899 100%);
+      color: #190e14;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4);
+      transition: transform 0.1s ease;
+    }
+
+    .start-btn:active {
+      transform: scale(0.96);
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 16px 0 20px;
+    }
+
+    .result-cell {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .result-cell .k {
+      display: block;
+      font-size: 11px;
+      color: #b7acc9;
+    }
+
+    .result-cell .v {
+      font-size: 20px;
+      font-weight: 800;
+      color: #fff8eb;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud">
+      <div class="hud-card">
+        <span class="hud-label">スコア</span>
+        <span class="hud-val" id="score-val">0</span>
+      </div>
+
+      <button id="sound-btn" aria-label="音の切り替え">
+        <span id="sound-icon">🔊</span>
+        <span id="sound-label">音 ON</span>
+      </button>
+
+      <div class="hud-card" style="text-align: right;">
+        <span class="hud-label">奏でた音符 <span id="combo-val" style="color:#7dd3fc;"></span></span>
+        <span class="hud-val" id="notes-val">0</span><span class="hud-accent">♪</span>
+      </div>
+    </div>
+
+    <!-- Hearts & Stage -->
+    <div id="status-strip">
+      <div id="hearts">❤️❤️❤️</div>
+      <div id="stage-pill">第 1 楽章・渦の序曲</div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div id="controls">
+      <div id="resonance-wrap">
+        <span id="resonance-label">🎵 共鳴ゲージ</span>
+        <div id="resonance-track">
+          <div id="resonance-fill"></div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="ctrl-btn" id="inward-btn">
+          <span>🌀 内周へ</span>
+          <span class="sub">内側の溝へ跳ぶ</span>
+        </button>
+
+        <button class="ctrl-btn" id="burst-btn">
+          <span>✨ 共鳴波動</span>
+          <span class="sub">100%で罠を音符化</span>
+        </button>
+
+        <button class="ctrl-btn" id="outward-btn">
+          <span>💫 外周へ</span>
+          <span class="sub">外側の溝へ跳ぶ</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Title Overlay -->
+    <div class="overlay" id="start-overlay">
+      <div class="modal-card">
+        <div class="tag">お題：音楽 ・ 罠 ・ 渦巻き模様</div>
+        <h1>渦巻きと罠の<br>音楽堂</h1>
+        <p class="intro-text">
+          回転する巨大な「渦巻き模様」のレコード盤を滑り、<br>
+          不協和音の「罠」をかいくぐりながら美しい「音楽」を奏でよう。
+        </p>
+        <div class="guide-box">
+          <div>🌀 <b>「内周へ / 外周へ」ボタン</b>（または画面の左右タップ）：渦巻きの溝を飛び移って移動</div>
+          <div>🎵 <b>黄金の音符を集める</b>：オルゴールの旋律が響き、コンボに応じてBGMが豪華に！</div>
+          <div>⚠️ <b>赤い棘・振り子の罠</b>：触れると不協和音とともにライフ減少</div>
+          <div>✨ <b>「共鳴波動」</b>：ゲージ満タンで発動！盤上のすべての罠を黄金の音符へ浄化する</div>
+        </div>
+        <button class="start-btn" id="start-btn">演奏をはじめる（音あり）</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div class="overlay hidden" id="gameover-overlay">
+      <div class="modal-card">
+        <div class="tag">演奏終了</div>
+        <h1>今宵の演奏記録</h1>
+        <div class="result-grid">
+          <div class="result-cell">
+            <span class="k">トータルスコア</span>
+            <span class="v" id="final-score" style="color:#ffd166;">0</span>
+          </div>
+          <div class="result-cell">
+            <span class="k">ハイスコア</span>
+            <span class="v" id="best-score" style="color:#7dd3fc;">0</span>
+          </div>
+          <div class="result-cell">
+            <span class="k">奏でた音符</span>
+            <span class="v" id="final-notes">0 ♪</span>
+          </div>
+          <div class="result-cell">
+            <span class="k">到達楽章</span>
+            <span class="v" id="final-stage">第 1 楽章</span>
+          </div>
+        </div>
+        <button class="start-btn" id="retry-btn">もういちど奏でる</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. PROCEDURAL MUSIC BOX & HARMONIC AUDIO ENGINE (Web Audio API)
+     * =========================================================================
+     */
+    class MusicBoxAudio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.masterGain = null;
+        this.bgmTimer = null;
+        this.beat = 0;
+
+        this.notes = [349.23, 392.00, 440.00, 523.25, 587.33, 698.46, 783.99, 880.00, 1046.50];
+
+        this.waltzChords = [
+          [174.61, 261.63, 349.23], // F major
+          [146.83, 220.00, 293.66], // D minor
+          [116.54, 174.61, 261.63], // Bb maj7
+          [130.81, 196.00, 293.66]  // C sus4 -> C
+        ];
+      }
+
+      async init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.enabled ? 1.0 : 0;
+          this.masterGain.connect(this.ctx.destination);
+        }
+
+        if (this.ctx.state === 'suspended') {
+          try {
+            await this.ctx.resume();
+          } catch (_) {}
+        }
+
+        // iOS Safari / WebView 音声出力アンロック用ダミー無音再生
+        try {
+          const buffer = this.ctx.createBuffer(1, 1, 22050);
+          const source = this.ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(this.masterGain);
+          source.start(0);
+        } catch (_) {}
+      }
+
+      async toggle() {
+        await this.init();
+        this.enabled = !this.enabled;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 1.0 : 0, this.ctx.currentTime, 0.03);
+        }
+        if (this.enabled && state.running && !this.bgmTimer) {
+          this.startBGM();
+        }
+        return this.enabled;
+      }
+
+      async startBGM() {
+        this.stopBGM();
+        await this.init();
+        this.beat = 0;
+
+        const step = async () => {
+          if (!state.running || !this.enabled) return;
+          if (this.ctx && this.ctx.state === 'suspended') {
+            try {
+              await this.ctx.resume();
+            } catch (_) {}
+          }
+          this._playWaltzStep();
+          const tempoMs = Math.max(240, 340 - state.stage * 14);
+          this.bgmTimer = setTimeout(step, tempoMs);
+        };
+
+        step();
+      }
+
+      stopBGM() {
+        if (this.bgmTimer) {
+          clearTimeout(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+
+      _playWaltzStep() {
+        if (!this.ctx || !this.masterGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const bar = Math.floor(this.beat / 3) % this.waltzChords.length;
+        const beatInBar = this.beat % 3;
+        const chord = this.waltzChords[bar];
+
+        const freq = chord[beatInBar];
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = beatInBar === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+
+        const vol = beatInBar === 0 ? 0.20 : 0.11;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.55);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.6);
+
+        if (state.combo >= 5 && beatInBar === 1) {
+          const highOsc = this.ctx.createOscillator();
+          const highGain = this.ctx.createGain();
+          highOsc.type = 'sine';
+          highOsc.frequency.setValueAtTime(chord[2] * 2, now);
+          highGain.gain.setValueAtTime(0.001, now);
+          highGain.gain.linearRampToValueAtTime(0.08, now + 0.015);
+          highGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+          highOsc.connect(highGain);
+          highGain.connect(this.masterGain);
+          highOsc.start(now);
+          highOsc.stop(now + 0.5);
+        }
+
+        this.beat++;
+      }
+
+      playLaneHop(direction) {
+        if (!this.ctx || !this.masterGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const startF = direction < 0 ? 440 : 330;
+        const endF = direction < 0 ? 620 : 240;
+        osc.frequency.setValueAtTime(startF, now);
+        osc.frequency.exponentialRampToValueAtTime(endF, now + 0.09);
+
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+
+      playCollectNote(combo, isBonus = false) {
+        if (!this.ctx || !this.masterGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const idx = combo % this.notes.length;
+        const baseFreq = this.notes[idx];
+
+        const freqs = isBonus ? [baseFreq, baseFreq * 1.25, baseFreq * 1.5] : [baseFreq, baseFreq * 2];
+        freqs.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = i === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.03);
+
+          gain.gain.setValueAtTime(0.001, now + i * 0.03);
+          gain.gain.linearRampToValueAtTime(i === 0 ? 0.22 : 0.10, now + i * 0.03 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.03 + 0.55);
+
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.03);
+          osc.stop(now + i * 0.03 + 0.6);
+        });
+      }
+
+      playTrapHit() {
+        if (!this.ctx || !this.masterGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const freqs = [155.56, 220.00, 311.13];
+        freqs.forEach((f) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.35);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 950;
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        });
+      }
+
+      playResonanceBurst() {
+        if (!this.ctx || !this.masterGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        this.notes.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          const t = now + idx * 0.04;
+          osc.frequency.setValueAtTime(f, t);
+
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.75);
+
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.8);
+        });
+      }
+    }
+
+    const audio = new MusicBoxAudio();
+
+    /**
+     * =========================================================================
+     * 2. GAME CONFIGURATION & STATE
+     * =========================================================================
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const scoreVal = document.getElementById('score-val');
+    const notesVal = document.getElementById('notes-val');
+    const comboVal = document.getElementById('combo-val');
+    const heartsEl = document.getElementById('hearts');
+    const stagePill = document.getElementById('stage-pill');
+    const resonanceFill = document.getElementById('resonance-fill');
+    const burstBtn = document.getElementById('burst-btn');
+    const startOverlay = document.getElementById('start-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+
+    const STAGE_TITLES = [
+      '第 1 楽章・渦の序曲',
+      '第 2 楽章・棘のワルツ',
+      '第 3 楽章・迷宮のカノン',
+      '第 4 楽章・星屑のロンド',
+      '最終楽章・無限螺旋の交響曲'
+    ];
+
+    const RING_COUNT = 5;
+
+    const state = {
+      running: false,
+      score: 0,
+      notesCollected: 0,
+      combo: 0,
+      lives: 3,
+      stage: 1,
+      resonance: 0,
+      invulnTimer: 0,
+      shockwaveRadius: 0,
+      shockwaveAlpha: 0,
+      screenShake: 0,
+      spiralRotation: 0,
+      highScore: Number(localStorage.getItem('spiral_trap_music_best') || 0)
+    };
+
+    const player = {
+      ringIndex: 2,
+      visualRing: 2,
+      angle: -Math.PI / 2,
+      angularSpeed: 1.45,
+      trail: []
+    };
+
+    let board = {
+      cx: 0,
+      cy: 0,
+      minR: 52,
+      maxR: 165
+    };
+
+    let collectibles = [];
+    let traps = [];
+    let particles = [];
+    let floatingTexts = [];
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      board.cx = w * 0.5;
+      board.cy = h * 0.46;
+      const usableRadius = Math.min(w * 0.44, h * 0.31);
+      board.minR = Math.max(44, usableRadius * 0.30);
+      board.maxR = Math.max(135, usableRadius);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function getRingRadius(ringFloat) {
+      const t = ringFloat / (RING_COUNT - 1);
+      return board.minR + t * (board.maxR - board.minR);
+    }
+
+    /**
+     * =========================================================================
+     * 3. SPAWNING NOTES & TRAPS ON THE SPIRAL
+     * =========================================================================
+     */
+    function normalizeAngle(a) {
+      const twoPi = Math.PI * 2;
+      return ((a % twoPi) + twoPi) % twoPi;
+    }
+
+    function angleDiff(a, b) {
+      const d = normalizeAngle(a - b);
+      return d > Math.PI ? d - Math.PI * 2 : d;
+    }
+
+    function populateWave() {
+      collectibles = [];
+      traps = [];
+
+      const symbols = ['♪', '♫', '♩', '♬'];
+
+      for (let i = 0; i < 10; i++) {
+        const ring = i % RING_COUNT;
+        const angle = (i / 10) * Math.PI * 2 + (ring * 0.35);
+        if (Math.abs(angleDiff(angle, player.angle)) < 0.45 && ring === player.ringIndex) continue;
+
+        collectibles.push({
+          ring,
+          angle: normalizeAngle(angle),
+          symbol: symbols[i % symbols.length],
+          pulse: Math.random() * Math.PI * 2,
+          isPurified: false
+        });
+      }
+
+      const trapCount = Math.min(11, 3 + state.stage * 2);
+      for (let t = 0; t < trapCount; t++) {
+        const ring = (t * 2 + 1) % RING_COUNT;
+        const angle = normalizeAngle((t / trapCount) * Math.PI * 2 + 0.6);
+
+        if (Math.abs(angleDiff(angle, player.angle)) < 0.75) continue;
+
+        const overlapsNote = collectibles.some(
+          (n) => n.ring === ring && Math.abs(angleDiff(n.angle, angle)) < 0.35
+        );
+        if (overlapsNote) continue;
+
+        const isMoving = state.stage >= 2 && t % 2 === 0;
+        traps.push({
+          ring,
+          baseRing: ring,
+          angle,
+          angularVel: isMoving ? (t % 4 === 0 ? 0.55 : -0.55) : 0,
+          swingPhase: Math.random() * Math.PI * 2,
+          swingsRings: state.stage >= 3 && t % 3 === 0
+        });
+      }
+    }
+
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 120;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          size: 2.5 + Math.random() * 3.5,
+          color,
+          life: 1.0
+        });
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color) {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.0
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 4. PLAYER ACTIONS & TOUCH CONTROLS
+     * =========================================================================
+     */
+    function hopRing(delta) {
+      if (!state.running) return;
+      const next = Math.max(0, Math.min(RING_COUNT - 1, player.ringIndex + delta));
+      if (next !== player.ringIndex) {
+        player.ringIndex = next;
+        audio.playLaneHop(delta);
+        const r = getRingRadius(player.visualRing);
+        const px = board.cx + Math.cos(player.angle) * r;
+        const py = board.cy + Math.sin(player.angle) * r;
+        spawnParticles(px, py, '#7dd3fc', 6);
+      }
+    }
+
+    function triggerResonanceBurst() {
+      if (!state.running || state.resonance < 100) return;
+
+      state.resonance = 0;
+      state.invulnTimer = 1.6;
+      state.shockwaveRadius = board.minR * 0.5;
+      state.shockwaveAlpha = 1.0;
+      audio.playResonanceBurst();
+
+      let converted = 0;
+      traps.forEach((tr) => {
+        const r = getRingRadius(tr.ring);
+        const tx = board.cx + Math.cos(tr.angle) * r;
+        const ty = board.cy + Math.sin(tr.angle) * r;
+        spawnParticles(tx, ty, '#ffd166', 12);
+
+        collectibles.push({
+          ring: Math.round(tr.ring),
+          angle: tr.angle,
+          symbol: '♬',
+          pulse: 0,
+          isPurified: true
+        });
+        converted++;
+      });
+      traps = [];
+
+      if (converted > 0) {
+        const bonus = converted * 150;
+        state.score += bonus;
+        spawnFloatingText(board.cx, board.cy - 20, `罠を浄化！ +${bonus}`, '#fde047');
+      } else {
+        spawnFloatingText(board.cx, board.cy - 20, '共鳴波動！', '#fde047');
+      }
+
+      updateHUD();
+    }
+
+    document.getElementById('inward-btn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      audio.init();
+      hopRing(-1);
+    }, { passive: false });
+    document.getElementById('inward-btn').addEventListener('mousedown', () => {
+      audio.init();
+      hopRing(-1);
+    });
+
+    document.getElementById('outward-btn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      audio.init();
+      hopRing(1);
+    }, { passive: false });
+    document.getElementById('outward-btn').addEventListener('mousedown', () => {
+      audio.init();
+      hopRing(1);
+    });
+
+    burstBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      audio.init();
+      triggerResonanceBurst();
+    }, { passive: false });
+    burstBtn.addEventListener('mousedown', () => {
+      audio.init();
+      triggerResonanceBurst();
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      audio.init();
+      if (!state.running || e.touches.length === 0) return;
+      const tx = e.touches[0].clientX;
+      if (tx < window.innerWidth * 0.5) {
+        hopRing(-1);
+      } else {
+        hopRing(1);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('mousedown', (e) => {
+      audio.init();
+      if (!state.running) return;
+      if (e.clientX < window.innerWidth * 0.5) {
+        hopRing(-1);
+      } else {
+        hopRing(1);
+      }
+    });
+
+    document.getElementById('sound-btn').addEventListener('click', async () => {
+      const on = await audio.toggle();
+      document.getElementById('sound-icon').textContent = on ? '🔊' : '🔇';
+      document.getElementById('sound-label').textContent = on ? '音 ON' : '音 OFF';
+    });
+
+    /**
+     * =========================================================================
+     * 5. GAME FLOW & UPDATE LOOP
+     * =========================================================================
+     */
+    function updateHUD() {
+      scoreVal.textContent = state.score.toLocaleString();
+      notesVal.textContent = state.notesCollected;
+      comboVal.textContent = state.combo >= 2 ? `${state.combo}連続` : '';
+      heartsEl.textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives));
+
+      const titleIdx = Math.min(STAGE_TITLES.length - 1, state.stage - 1);
+      stagePill.textContent = STAGE_TITLES[titleIdx];
+
+      resonanceFill.style.width = `${Math.min(100, state.resonance)}%`;
+      if (state.resonance >= 100) {
+        resonanceFill.classList.add('ready');
+        burstBtn.classList.add('ready');
+      } else {
+        resonanceFill.classList.remove('ready');
+        burstBtn.classList.remove('ready');
+      }
+    }
+
+    async function startGame() {
+      state.running = true;
+      state.score = 0;
+      state.notesCollected = 0;
+      state.combo = 0;
+      state.lives = 3;
+      state.stage = 1;
+      state.resonance = 0;
+      state.invulnTimer = 1.0;
+      state.shockwaveAlpha = 0;
+      state.screenShake = 0;
+
+      player.ringIndex = 2;
+      player.visualRing = 2;
+      player.angle = -Math.PI / 2;
+      player.angularSpeed = 1.45;
+      player.trail = [];
+
+      particles = [];
+      floatingTexts = [];
+
+      populateWave();
+      updateHUD();
+
+      startOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+      await audio.startBGM();
+    }
+
+    function endGame() {
+      state.running = false;
+      audio.stopBGM();
+
+      if (state.score > state.highScore) {
+        state.highScore = state.score;
+        localStorage.setItem('spiral_trap_music_best', String(state.score));
+      }
+
+      document.getElementById('final-score').textContent = state.score.toLocaleString();
+      document.getElementById('best-score').textContent = state.highScore.toLocaleString();
+      document.getElementById('final-notes').textContent = `${state.notesCollected} ♪`;
+      const titleIdx = Math.min(STAGE_TITLES.length - 1, state.stage - 1);
+      document.getElementById('final-stage').textContent = STAGE_TITLES[titleIdx].split('・')[0];
+
+      gameoverOverlay.classList.remove('hidden');
+    }
+
+    function update(dt) {
+      state.spiralRotation += dt * (state.running ? 0.35 + state.stage * 0.05 : 0.2);
+
+      if (!state.running) return;
+
+      if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+      if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
+
+      if (state.shockwaveAlpha > 0) {
+        state.shockwaveRadius += dt * 420;
+        state.shockwaveAlpha = Math.max(0, state.shockwaveAlpha - dt * 1.4);
+      }
+
+      const lerpFactor = 1 - Math.pow(0.0001, dt);
+      player.visualRing += (player.ringIndex - player.visualRing) * lerpFactor;
+
+      const speedBoost = 1 + (RING_COUNT - 1 - player.visualRing) * 0.08 + (state.stage - 1) * 0.07;
+      player.angle = normalizeAngle(player.angle + player.angularSpeed * speedBoost * dt);
+
+      const playerR = getRingRadius(player.visualRing);
+      const px = board.cx + Math.cos(player.angle) * playerR;
+      const py = board.cy + Math.sin(player.angle) * playerR;
+
+      player.trail.push({ x: px, y: py, life: 1.0 });
+      if (player.trail.length > 26) player.trail.shift();
+      for (const pt of player.trail) {
+        pt.life -= dt * 2.4;
+      }
+
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        const n = collectibles[i];
+        n.pulse += dt * 5;
+        const nr = getRingRadius(n.ring);
+        const nx = board.cx + Math.cos(n.angle) * nr;
+        const ny = board.cy + Math.sin(n.angle) * nr;
+
+        const dist = Math.hypot(px - nx, py - ny);
+        if (dist < 24) {
+          state.notesCollected += 1;
+          state.combo += 1;
+          const pts = (n.isPurified ? 150 : 100) + Math.min(state.combo, 20) * 15;
+          state.score += pts;
+          state.resonance = Math.min(100, state.resonance + (n.isPurified ? 8 : 14));
+
+          audio.playCollectNote(state.combo, n.isPurified);
+          spawnParticles(nx, ny, n.isPurified ? '#fde047' : '#ffd166', 12);
+          spawnFloatingText(nx, ny - 12, `+${pts}`, '#fff3b0');
+
+          collectibles.splice(i, 1);
+          updateHUD();
+
+          if (collectibles.length === 0) {
+            state.stage += 1;
+            state.invulnTimer = 1.4;
+            const titleIdx = Math.min(STAGE_TITLES.length - 1, state.stage - 1);
+            spawnFloatingText(board.cx, board.cy, STAGE_TITLES[titleIdx], '#7dd3fc');
+            populateWave();
+            updateHUD();
+          }
+        }
+      }
+
+      for (let i = traps.length - 1; i >= 0; i--) {
+        const tr = traps[i];
+        tr.angle = normalizeAngle(tr.angle + tr.angularVel * dt);
+        tr.swingPhase += dt * 2.4;
+
+        if (tr.swingsRings) {
+          tr.ring = tr.baseRing + Math.sin(tr.swingPhase) * 0.85;
+          tr.ring = Math.max(0, Math.min(RING_COUNT - 1, tr.ring));
+        }
+
+        const trR = getRingRadius(tr.ring);
+        const tx = board.cx + Math.cos(tr.angle) * trR;
+        const ty = board.cy + Math.sin(tr.angle) * trR;
+
+        if (state.invulnTimer <= 0) {
+          const dist = Math.hypot(px - tx, py - ty);
+          if (dist < 19) {
+            state.lives -= 1;
+            state.combo = 0;
+            state.invulnTimer = 1.8;
+            state.screenShake = 12;
+            audio.playTrapHit();
+            spawnParticles(px, py, '#fb7185', 18);
+            spawnFloatingText(px, py - 16, '不協和音の罠！', '#fda4af');
+            traps.splice(i, 1);
+            updateHUD();
+
+            if (state.lives <= 0) {
+              endGame();
+              return;
+            }
+          }
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 1.8;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= dt * 34;
+        ft.life -= dt * 1.25;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. RENDERING
+     * =========================================================================
+     */
+    function drawSpiralPattern() {
+      const { cx, cy, minR, maxR } = board;
+
+      const diskGrad = ctx.createRadialGradient(cx, cy, minR * 0.3, cx, cy, maxR + 26);
+      diskGrad.addColorStop(0, '#2a1f47');
+      diskGrad.addColorStop(0.55, '#17122b');
+      diskGrad.addColorStop(0.92, '#100c1f');
+      diskGrad.addColorStop(1, 'rgba(255, 209, 102, 0.25)');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, maxR + 24, 0, Math.PI * 2);
+      ctx.fillStyle = diskGrad;
+      ctx.fill();
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.35)';
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.spiralRotation);
+
+      for (let arm = 0; arm < 2; arm++) {
+        ctx.beginPath();
+        const turns = 4.2;
+        const steps = 160;
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const r = minR * 0.45 + t * (maxR + 14 - minR * 0.45);
+          const theta = t * Math.PI * 2 * turns + arm * Math.PI;
+          const x = Math.cos(theta) * r;
+          const y = Math.sin(theta) * r;
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = arm === 0
+          ? 'rgba(125, 211, 252, 0.16)'
+          : 'rgba(255, 209, 102, 0.13)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (let i = 0; i < RING_COUNT; i++) {
+        const r = getRingRadius(i);
+        const isCurrent = i === player.ringIndex;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isCurrent
+          ? 'rgba(125, 211, 252, 0.55)'
+          : 'rgba(255, 240, 210, 0.14)';
+        ctx.lineWidth = isCurrent ? 2.5 : 1.2;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, minR * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = '#1f1838';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('𝄞', cx, cy + 1);
+    }
+
+    function drawTrap(x, y, time) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(time * 2.5);
+
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 14;
+      const spikes = 6;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? 14 : 6;
+        const a = (i * Math.PI) / spikes;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#e11d48';
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe4e6';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function draw(time) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      ctx.save();
+      if (state.screenShake > 0.2) {
+        const sx = (Math.random() - 0.5) * state.screenShake;
+        const sy = (Math.random() - 0.5) * state.screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.fillStyle = '#0b0914';
+      ctx.fillRect(0, 0, w, h);
+
+      drawSpiralPattern();
+
+      if (state.shockwaveAlpha > 0) {
+        ctx.beginPath();
+        ctx.arc(board.cx, board.cy, state.shockwaveRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(253, 224, 71, ${state.shockwaveAlpha})`;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const n of collectibles) {
+        const r = getRingRadius(n.ring);
+        const nx = board.cx + Math.cos(n.angle) * r;
+        const ny = board.cy + Math.sin(n.angle) * r;
+        const scale = 1 + Math.sin(n.pulse) * 0.14;
+
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.scale(scale, scale);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fillStyle = n.isPurified
+          ? 'rgba(253, 224, 71, 0.28)'
+          : 'rgba(255, 209, 102, 0.18)';
+        ctx.fill();
+
+        ctx.shadowColor = '#ffd166';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = n.isPurified ? '#fef08a' : '#ffd166';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText(n.symbol, 0, 1);
+        ctx.restore();
+      }
+
+      for (const tr of traps) {
+        const r = getRingRadius(tr.ring);
+        const tx = board.cx + Math.cos(tr.angle) * r;
+        const ty = board.cy + Math.sin(tr.angle) * r;
+        drawTrap(tx, ty, time);
+      }
+
+      for (let i = 0; i < player.trail.length; i++) {
+        const pt = player.trail[i];
+        if (pt.life <= 0) continue;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 7 * pt.life, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(125, 211, 252, ${pt.life * 0.35})`;
+        ctx.fill();
+      }
+
+      const playerR = getRingRadius(player.visualRing);
+      const px = board.cx + Math.cos(player.angle) * playerR;
+      const py = board.cy + Math.sin(player.angle) * playerR;
+
+      const blinkHide = state.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0;
+      if (!blinkHide) {
+        ctx.save();
+        ctx.translate(px, py);
+
+        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+        halo.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+        halo.addColorStop(0.45, 'rgba(56, 189, 248, 0.55)');
+        halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.fillStyle = '#0369a1';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('♪', 0, 0.5);
+        ctx.restore();
+      }
+
+      for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 7. MAIN LOOP
+     * =========================================================================
+     */
+    let lastTime = 0;
+
+    function loop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      draw(timestamp / 1000);
+
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      startGame();
+    });
+
+    document.getElementById('retry-btn').addEventListener('click', () => {
+      startGame();
+    });
+
+    window.onload = function () {
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>梅雨前線！モフモフ兵法伝</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #111827;
+    color: #f3f4f6;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100vh;
+    max-height: 850px;
+    background: linear-gradient(180deg, #1e293b 0%, #334155 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .overlay {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(4px);
+    padding: 24px;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 28px;
+    margin: 0 0 8px 0;
+    color: #38bdf8;
+    text-shadow: 0 2px 10px rgba(56, 189, 248, 0.5);
+    line-height: 1.3;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #94a3b8;
+    margin-bottom: 20px;
+  }
+  .rule-box {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid #475569;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .rule-box b { color: #fbbf24; }
+  .rule-box span.blue { color: #38bdf8; font-weight: bold; }
+  .rule-box span.pink { color: #f472b6; font-weight: bold; }
+  button {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    color: #fff;
+    border: none;
+    padding: 16px 40px;
+    font-size: 20px;
+    font-weight: bold;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);
+    transition: transform 0.1s;
+  }
+  button:active { transform: scale(0.95); }
+  #hud {
+    position: absolute;
+    top: 12px; left: 12px; right: 12px;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .score-box {
+    background: rgba(15, 23, 42, 0.75);
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .score-label { font-size: 11px; color: #94a3b8; }
+  .score-val { font-size: 24px; font-weight: bold; color: #fff; font-variant-numeric: tabular-nums; }
+  .mult-badge {
+    display: inline-block;
+    background: #f59e0b;
+    color: #000;
+    font-weight: bold;
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
+  .gauge-container {
+    margin-top: 10px;
+    background: rgba(15, 23, 42, 0.75);
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .gauge-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: bold;
+  }
+  .gauge-row:last-child { margin-bottom: 0; }
+  .gauge-label { width: 75px; }
+  .bar-bg {
+    flex: 1;
+    height: 10px;
+    background: #334155;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; transition: width 0.1s; }
+  #fur-bar { background: linear-gradient(90deg, #fde68a, #f59e0b); width: 100%; }
+  #wet-bar { background: linear-gradient(90deg, #38bdf8, #ef4444); width: 0%; }
+  #action-btn {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 82%;
+    padding: 16px;
+    font-size: 18px;
+    background: linear-gradient(135deg, #ec4899 0%, #be185d 100%);
+    box-shadow: 0 4px 20px rgba(236, 72, 153, 0.5);
+    z-index: 6;
+  }
+  #action-btn:active { transform: translateX(-50%) scale(0.95); }
+  #action-btn.disabled {
+    background: #475569;
+    box-shadow: none;
+    color: #94a3b8;
+  }
+  .result-score {
+    font-size: 42px;
+    font-weight: bold;
+    color: #fbbf24;
+    margin: 10px 0;
+  }
+  .rank-text {
+    font-size: 18px;
+    font-weight: bold;
+    color: #38bdf8;
+    margin-bottom: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="score-box">
+        <div class="score-label">戦果スコア <span id="mult-display" class="mult-badge">x3.0</span></div>
+        <div id="score-display" class="score-val">0</div>
+      </div>
+      <div class="score-box" style="text-align:right;">
+        <div class="score-label">梅雨前線レベル</div>
+        <div id="wave-display" class="score-val" style="color:#38bdf8;">Lv.1</div>
+      </div>
+    </div>
+
+    <div class="gauge-container">
+      <div class="gauge-row">
+        <span class="gauge-label" style="color:#fbbf24;">🐑 冬毛モフ度</span>
+        <div class="bar-bg"><div id="fur-bar" class="bar-fill"></div></div>
+      </div>
+      <div class="gauge-row">
+        <span class="gauge-label" style="color:#38bdf8;">☔ 湿気・重さ</span>
+        <div class="bar-bg"><div id="wet-bar" class="bar-fill"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <button id="action-btn" class="hidden">⚔️ 兵法奥義：一刀脱衣！</button>
+
+  <!-- スタート画面 -->
+  <div id="start-screen" class="overlay">
+    <h1>梅雨前線！<br>モフモフ兵法伝</h1>
+    <div class="subtitle">〜冬毛の兵法者、湿気との死闘〜</div>
+    <div class="rule-box">
+      ・左右ドラッグ（またはタップ）で<b>兵法者</b>を移動！<br>
+      ・<b>冬毛</b>がモフモフなほど<span class="blue">スコア倍率UP＆無敵バリア</span>！<br>
+      ・しかし<b>梅雨前線</b>の雨に濡れると<span class="pink">冬毛が水を吸って激重</span>に！<br>
+      ・湿気が100%になる前に<b>【一刀脱衣】</b>で冬毛を切り捨て、雨雲を吹き飛ばせ！
+    </div>
+    <button id="start-btn">出陣する</button>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1 style="color:#f472b6;">湿気で行動不能！</h1>
+    <div class="subtitle" id="death-reason">濡れた冬毛が重すぎて動けなくなった…</div>
+    <div class="result-score" id="final-score">0</div>
+    <div class="rank-text" id="rank-title">称号：ずぶ濡れ見習い</div>
+    <button id="retry-btn">もう一度出陣</button>
+  </div>
+</div>
+
+<script>
+/**
+ * Web Audio API サウンドエンジン（1ファイル完結シンセサイザー）
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.bgmInterval = null;
+    this.step = 0;
+    this.isMuted = false;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+    if (!this.ctx || this.isMuted) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  }
+
+  // 効果音：毛玉（冬毛）回収
+  playFurGet() {
+    this.playTone(523.25, 'sine', 0.15, 0.15, 880);
+  }
+
+  // 効果音：雨に濡れる（ジュワッ・重くなる音）
+  playWet() {
+    this.playTone(220, 'triangle', 0.12, 0.12, 110);
+  }
+
+  // 効果音：奥義・一刀脱衣（シャキーン！＋爆発）
+  playSlash() {
+    this.playTone(1200, 'sawtooth', 0.25, 0.2, 150);
+    setTimeout(() => this.playTone(180, 'square', 0.3, 0.2, 40), 50);
+  }
+
+  // 効果音：落雷・直撃
+  playHit() {
+    this.playTone(140, 'sawtooth', 0.4, 0.25, 30);
+  }
+
+  // 和風チップチューン風BGM（ヨナ抜き音階）
+  startBGM() {
+    this.stopBGM();
+    // ペンタトニック（D, E, F#, A, B）
+    const notes = [293.66, 329.63, 369.99, 440.00, 493.88, 587.33];
+    const pattern = [0, 3, 2, 3, 4, 3, 2, 1, 0, 2, 3, 5, 4, 3, 2, 0];
+    this.step = 0;
+    this.bgmInterval = setInterval(() => {
+      if (!game.isRunning) return;
+      const idx = pattern[this.step % pattern.length];
+      const freq = notes[idx];
+      // 湿気が高いとテンポと音程が不穏になる演出
+      const detune = game.wetness > 70 ? (Math.random() - 0.5) * 15 : 0;
+      this.playTone(freq + detune, 'triangle', 0.14, 0.05);
+      if (this.step % 4 === 0) {
+        this.playTone(146.83, 'sine', 0.2, 0.07); // ベース音
+      }
+      this.step++;
+    }, 180);
+  }
+
+  stopBGM() {
+    if (this.bgmInterval) {
+      clearInterval(this.bgmInterval);
+      this.bgmInterval = null;
+    }
+  }
+}
+
+const sound = new SoundEngine();
+
+/**
+ * ゲームメインロジック
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+
+// UI要素
+const hud = document.getElementById('hud');
+const scoreDisplay = document.getElementById('score-display');
+const multDisplay = document.getElementById('mult-display');
+const waveDisplay = document.getElementById('wave-display');
+const furBar = document.getElementById('fur-bar');
+const wetBar = document.getElementById('wet-bar');
+const actionBtn = document.getElementById('action-btn');
+const startScreen = document.getElementById('start-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+
+let width, height;
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const game = {
+  isRunning: false,
+  score: 0,
+  frame: 0,
+  level: 1,
+  fur: 100,      // 冬毛モフ度 (0〜100)
+  wetness: 0,    // 湿気・重さ (0〜100)
+  shake: 0,      // 画面揺れタイマー
+  flash: 0,      // 閃光エフェクト
+  slashWave: null, // 奥義の斬撃波
+  player: {
+    x: 0,
+    y: 0,
+    targetX: 0,
+    radius: 22,
+    invincible: 0
+  },
+  raindrops: [],
+  items: [],     // 毛玉・巻物
+  clouds: [],    // 梅雨前線雲
+  particles: [],
+  floatingTexts: []
+};
+
+// 入力処理（タッチ＆マウス対応）
+let isPointerDown = false;
+function handlePointer(e) {
+  if (!game.isRunning) return;
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const x = clientX - rect.left;
+  game.player.targetX = Math.max(30, Math.min(width - 30, x));
+}
+
+canvas.addEventListener('pointerdown', (e) => { isPointerDown = true; handlePointer(e); });
+canvas.addEventListener('pointermove', (e) => { if (isPointerDown) handlePointer(e); });
+window.addEventListener('pointerup', () => { isPointerDown = false; });
+
+// 奥義：一刀脱衣ボタン
+actionBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  triggerPurge();
+});
+
+function triggerPurge() {
+  if (!game.isRunning) return;
+  if (game.fur < 25) {
+    addFloatingText(game.player.x, game.player.y - 40, "冬毛が足りない！", "#94a3b8");
+    return;
+  }
+
+  sound.playSlash();
+  game.shake = 18;
+  game.flash = 1.0;
+
+  // 斬撃波エフェクト発生
+  game.slashWave = {
+    x: game.player.x,
+    y: game.player.y,
+    r: 10,
+    maxR: height * 0.9,
+    alpha: 1.0
+  };
+
+  // 湿気を一気に吹き飛ばし、冬毛を脱ぎ捨てる
+  const purgedWet = Math.floor(game.wetness);
+  const bonus = purgedWet * 15;
+  game.score += bonus;
+
+  // 脱ぎ捨てた毛玉パーティクルを大量生成
+  for (let i = 0; i < 28; i++) {
+    const angle = (Math.PI * 2 * i) / 28;
+    const speed = 3 + Math.random() * 6;
+    game.particles.push({
+      x: game.player.x,
+      y: game.player.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      size: 6 + Math.random() * 8,
+      color: game.wetness > 50 ? '#93c5fd' : '#fef3c7',
+      life: 40 + Math.random() * 20
+    });
+  }
+
+  // 画面内の雨粒と雷をすべて消去してスコア化
+  const clearedCount = game.raindrops.length;
+  game.raindrops = [];
+  game.score += clearedCount * 20;
+
+  addFloatingText(game.player.x, game.player.y - 50, `一刀脱衣！ +${bonus + clearedCount * 20}`, "#f472b6");
+
+  // 冬毛と湿気をリセット（夏毛モードへ）
+  game.fur = 0;
+  game.wetness = 0;
+  game.player.invincible = 60; // 1秒無敵
+}
+
+function addFloatingText(x, y, text, color) {
+  game.floatingTexts.push({ x, y, text, color, life: 45 });
+}
+
+function initGame() {
+  sound.init();
+  sound.startBGM();
+
+  game.isRunning = true;
+  game.score = 0;
+  game.frame = 0;
+  game.level = 1;
+  game.fur = 100;
+  game.wetness = 0;
+  game.shake = 0;
+  game.flash = 0;
+  game.slashWave = null;
+
+  game.player.x = width / 2;
+  game.player.targetX = width / 2;
+  game.player.y = height - 135;
+  game.player.invincible = 0;
+
+  game.raindrops = [];
+  game.items = [];
+  game.particles = [];
+  game.floatingTexts = [];
+
+  // 上部の梅雨前線雲を生成
+  game.clouds = [];
+  for (let i = 0; i < 7; i++) {
+    game.clouds.push({
+      x: (width / 6) * i,
+      y: 78 + (i % 2) * 10,
+      r: 45 + Math.random() * 15,
+      speed: (i % 2 === 0 ? 1 : -1) * 0.4
+    });
+  }
+
+  startScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  actionBtn.classList.remove('hidden');
+
+  requestAnimationFrame(loop);
+}
+
+function gameOver(reason) {
+  game.isRunning = false;
+  sound.stopBGM();
+  sound.playHit();
+
+  hud.classList.add('hidden');
+  actionBtn.classList.add('hidden');
+  gameoverScreen.classList.remove('hidden');
+
+  document.getElementById('death-reason').textContent = reason;
+  document.getElementById('final-score').textContent = Math.floor(game.score).toLocaleString() + " 点";
+
+  let rank = "称号：ずぶ濡れ見習い";
+  if (game.score >= 30000) rank = "称号：天下無双のモフモフ大将軍";
+  else if (game.score >= 15000) rank = "称号：梅雨前線を斬り裂く兵法者";
+  else if (game.score >= 7000) rank = "称号：乾燥機いらずの達人";
+  else if (game.score >= 2500) rank = "称号：半乾きの武士";
+  document.getElementById('rank-title').textContent = rank;
+}
+
+function update() {
+  game.frame++;
+
+  // レベル上昇（時間経過）
+  game.level = 1 + Math.floor(game.frame / 600);
+
+  // 自然に冬毛が少しずつ生えてくる
+  if (game.fur < 100) {
+    game.fur = Math.min(100, game.fur + 0.08);
+  }
+
+  // スコア倍率計算（冬毛が厚いほど高倍率：1.0倍〜3.5倍）
+  const multiplier = 1.0 + (game.fur / 100) * 2.5;
+  game.score += multiplier * (1 + game.level * 0.1);
+
+  // プレイヤーの移動速度（冬毛が濡れるほど激重になる！）
+  const weightPenalty = (game.fur / 100) * (game.wetness / 100) * 0.85;
+  const moveLerp = Math.max(0.025, 0.22 * (1 - weightPenalty));
+  game.player.x += (game.player.targetX - game.player.x) * moveLerp;
+
+  if (game.player.invincible > 0) game.player.invincible--;
+  if (game.shake > 0) game.shake--;
+  if (game.flash > 0) game.flash = Math.max(0, game.flash - 0.08);
+
+  // 斬撃波の拡大
+  if (game.slashWave) {
+    game.slashWave.r += 28;
+    game.slashWave.alpha -= 0.04;
+    if (game.slashWave.alpha <= 0) game.slashWave = null;
+  }
+
+  // 梅雨前線の雨・雷のスポーン
+  const spawnRate = Math.max(6, 22 - game.level * 2);
+  if (game.frame % spawnRate === 0) {
+    const isThunder = Math.random() < Math.min(0.28, 0.08 + game.level * 0.02);
+    game.raindrops.push({
+      x: 20 + Math.random() * (width - 40),
+      y: 95,
+      vy: isThunder ? 7 + game.level * 0.5 : 4.5 + Math.random() * 3 + game.level * 0.3,
+      type: isThunder ? 'thunder' : 'rain',
+      r: isThunder ? 14 : 7
+    });
+  }
+
+  // アイテム（毛玉・兵法書）のスポーン
+  if (game.frame % 95 === 0) {
+    const isScroll = Math.random() < 0.25; // 25%で兵法書（乾燥＆ボーナス）
+    game.items.push({
+      x: 30 + Math.random() * (width - 60),
+      y: 95,
+      vy: 3.2,
+      type: isScroll ? 'scroll' : 'furball',
+      r: 16
+    });
+  }
+
+  // プレイヤーの当たり判定半径（冬毛が厚いほど大きくなる！）
+  const currentRadius = 15 + (game.fur / 100) * 18;
+  game.player.radius = currentRadius;
+
+  // 雨・雷の更新と衝突判定
+  for (let i = game.raindrops.length - 1; i >= 0; i--) {
+    const d = game.raindrops[i];
+    d.y += d.vy;
+
+    const dx = d.x - game.player.x;
+    const dy = d.y - game.player.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < currentRadius + d.r) {
+      if (game.player.invincible <= 0) {
+        if (d.type === 'rain') {
+          // 雨に濡れると湿気上昇（冬毛が厚いほど水を吸う！）
+          sound.playWet();
+          const absorb = 10 + (game.fur / 100) * 14;
+          game.wetness = Math.min(100, game.wetness + absorb);
+          game.shake = 5;
+          addFloatingText(game.player.x, game.player.y - 30, `湿気+${Math.floor(absorb)}%`, "#38bdf8");
+        } else if (d.type === 'thunder') {
+          // 落雷！冬毛が70以上あればバリアとして身代わりになる
+          if (game.fur >= 70) {
+            sound.playSlash();
+            game.fur = 0;
+            game.wetness = Math.max(0, game.wetness - 30);
+            game.player.invincible = 60;
+            game.shake = 15;
+            addFloatingText(game.player.x, game.player.y - 40, "冬毛バリアで雷を無効化！", "#fbbf24");
+          } else {
+            gameOver("落雷をまともに受けて黒焦げになった…");
+            return;
+          }
+        }
+      }
+      game.raindrops.splice(i, 1);
+      continue;
+    }
+
+    if (d.y > height + 20) {
+      game.raindrops.splice(i, 1);
+    }
+  }
+
+  // アイテム更新と衝突判定
+  for (let i = game.items.length - 1; i >= 0; i--) {
+    const it = game.items[i];
+    it.y += it.vy;
+
+    const dist = Math.hypot(it.x - game.player.x, it.y - game.player.y);
+    if (dist < currentRadius + it.r) {
+      sound.playFurGet();
+      if (it.type === 'furball') {
+        game.fur = Math.min(100, game.fur + 35);
+        game.score += 300 * multiplier;
+        addFloatingText(it.x, it.y, "モフモフ補充！", "#fbbf24");
+      } else {
+        // 兵法書：湿気を乾かしてボーナス
+        game.wetness = Math.max(0, game.wetness - 40);
+        game.score += 500 * multiplier;
+        addFloatingText(it.x, it.y, "兵法：風通しの術！", "#34d399");
+      }
+      game.items.splice(i, 1);
+      continue;
+    }
+
+    if (it.y > height + 20) {
+      game.items.splice(i, 1);
+    }
+  }
+
+  // 湿気100%でゲームオーバー
+  if (game.wetness >= 100) {
+    gameOver("濡れた冬毛が重すぎて一歩も動けなくなった…");
+    return;
+  }
+
+  // パーティクル更新
+  for (let i = game.particles.length - 1; i >= 0; i--) {
+    const p = game.particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.25;
+    p.life--;
+    if (p.life <= 0) game.particles.splice(i, 1);
+  }
+
+  // フローティングテキスト更新
+  for (let i = game.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = game.floatingTexts[i];
+    ft.y -= 1.2;
+    ft.life--;
+    if (ft.life <= 0) game.floatingTexts.splice(i, 1);
+  }
+
+  // HUD更新
+  scoreDisplay.textContent = Math.floor(game.score).toLocaleString();
+  multDisplay.textContent = `x${multiplier.toFixed(1)}`;
+  waveDisplay.textContent = `Lv.${game.level}`;
+  furBar.style.width = `${game.fur}%`;
+  wetBar.style.width = `${game.wetness}%`;
+
+  if (game.fur >= 25) {
+    actionBtn.classList.remove('disabled');
+    actionBtn.textContent = game.wetness >= 60 ? "🔥 今だ！一刀脱衣でパージ！" : "⚔️ 兵法奥義：一刀脱衣！";
+  } else {
+    actionBtn.classList.add('disabled');
+    actionBtn.textContent = "🐑 冬毛を育成中…";
+  }
+}
+
+function draw() {
+  ctx.save();
+
+  // 画面シェイク適用
+  if (game.shake > 0) {
+    const sx = (Math.random() - 0.5) * game.shake * 1.2;
+    const sy = (Math.random() - 0.5) * game.shake * 1.2;
+    ctx.translate(sx, sy);
+  }
+
+  // 背景クリア
+  ctx.clearRect(0, 0, width, height);
+
+  // 背景の和風格子模様（うっすら）
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < width; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+  }
+
+  // 斬撃波の描画
+  if (game.slashWave) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(game.slashWave.x, game.slashWave.y, game.slashWave.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(244, 114, 182, ${game.slashWave.alpha})`;
+    ctx.lineWidth = 14;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // アイテム描画
+  for (const it of game.items) {
+    ctx.save();
+    ctx.translate(it.x, it.y);
+    if (it.type === 'furball') {
+      // モフモフ毛玉
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 2; a += 0.5) {
+        const rad = it.r + Math.sin(a * 6 + game.frame * 0.2) * 3;
+        ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('毛', 0, 1);
+    } else {
+      // 兵法書（巻物）
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(-14, -10, 28, 20);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-16, -12, 4, 24);
+      ctx.fillRect(12, -12, 4, 24);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('兵法', 0, 0);
+    }
+    ctx.restore();
+  }
+
+  // 梅雨前線の雨粒・雷描画
+  for (const d of game.raindrops) {
+    if (d.type === 'rain') {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r * 0.7, 0, Math.PI);
+      ctx.lineTo(d.x, d.y - d.r * 1.8);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // 雷
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(d.x + 4, d.y - 16);
+      ctx.lineTo(d.x - 8, d.y + 2);
+      ctx.lineTo(d.x, d.y + 2);
+      ctx.lineTo(d.x - 4, d.y + 18);
+      ctx.lineTo(d.x + 10, d.y - 2);
+      ctx.lineTo(d.x + 2, d.y - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // プレイヤー（冬毛をまとった兵法者）の描画
+  const p = game.player;
+  if (p.invincible <= 0 || Math.floor(game.frame / 3) % 2 === 0) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // 1. 冬毛（モフモフ装甲）の描画
+    if (game.fur > 5) {
+      // 湿気によって色が白クリームから水色・重そうなグレーへ変化
+      const wetRatio = game.wetness / 100;
+      const r = Math.floor(254 - wetRatio * 140);
+      const g = Math.floor(243 - wetRatio * 80);
+      const b = Math.floor(199 + wetRatio * 40);
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+
+      ctx.beginPath();
+      const bumps = 14;
+      for (let i = 0; i <= bumps * 2; i++) {
+        const angle = (Math.PI * 2 * i) / (bumps * 2);
+        const wave = (i % 2 === 0) ? 4 : -2;
+        const rad = p.radius + wave;
+        // 濡れると下に垂れ下がる表現
+        const droop = wetRatio * 8 * Math.sin(angle);
+        ctx.lineTo(Math.cos(angle) * rad, Math.sin(angle) * rad + droop);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // バリア有効サイン（冬毛70以上）
+      if (game.fur >= 70) {
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    // 2. 兵法者本体（スリムな武士）
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 陣笠（三角の笠）
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.moveTo(-18, -4);
+    ctx.lineTo(0, -18);
+    ctx.lineTo(18, -4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 鋭い目つき
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-7, -1, 5, 3);
+    ctx.fillRect(2, -1, 5, 3);
+
+    // 刀（背中に装備）
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(8, 8);
+    ctx.lineTo(20, -14);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // 上部の梅雨前線（雲の帯）描画
+  ctx.save();
+  for (const c of game.clouds) {
+    c.x += c.speed;
+    if (c.x < -30) c.x = width + 30;
+    if (c.x > width + 30) c.x = -30;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 前線ラインの装飾
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 102);
+  ctx.lineTo(width, 102);
+  ctx.stroke();
+  ctx.restore();
+
+  // パーティクル描画
+  for (const pt of game.particles) {
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size * (pt.life / 60), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // フローティングテキスト描画
+  for (const ft of game.floatingTexts) {
+    ctx.fillStyle = ft.color;
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+
+  // 一刀脱衣の画面フラッシュ
+  if (game.flash > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${game.flash * 0.6})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+}
+
+function loop() {
+  if (!game.isRunning) return;
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('start-btn').addEventListener('click', initGame);
+document.getElementById('retry-btn').addEventListener('click', initGame);
+</script>
+</body>
+</html>
