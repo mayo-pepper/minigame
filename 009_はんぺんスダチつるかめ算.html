@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>鶴亀スダチはんぺん</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #1a2421;
+    color: #fff;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    background: linear-gradient(180deg, #243b35 0%, #3d5a50 100%);
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,0,0,0.6);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 32, 28, 0.88);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: 28px;
+    color: #d4f779;
+    text-shadow: 0 3px 0 #1e3818;
+    margin-bottom: 12px;
+    letter-spacing: 1px;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #cde0d8;
+    margin-bottom: 20px;
+    line-height: 1.5;
+  }
+  .rules-box {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(212, 247, 121, 0.3);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.6;
+    width: 100%;
+  }
+  .rules-box b {
+    color: #d4f779;
+  }
+  .btn {
+    background: linear-gradient(180deg, #9be63c 0%, #6cb81b 100%);
+    color: #132609;
+    font-weight: bold;
+    font-size: 20px;
+    border: none;
+    border-radius: 50px;
+    padding: 14px 42px;
+    box-shadow: 0 5px 0 #3f730b;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #3f730b;
+  }
+  #hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: bold;
+    margin-bottom: 8px;
+    text-shadow: 0 2px 2px rgba(0,0,0,0.6);
+  }
+  #quest-board {
+    background: rgba(18, 28, 25, 0.85);
+    border: 2px solid #f2e8cf;
+    border-radius: 12px;
+    padding: 10px 14px;
+    text-align: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+  }
+  .quest-title {
+    font-size: 12px;
+    color: #a3c4b8;
+    margin-bottom: 4px;
+  }
+  .quest-numbers {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    font-size: 18px;
+    font-weight: bold;
+  }
+  .quest-item span {
+    font-size: 24px;
+    color: #ffd166;
+  }
+  .quest-item.match span {
+    color: #80ed99;
+  }
+  #sudachi-bar-wrap {
+    margin-top: 8px;
+    background: rgba(0,0,0,0.5);
+    border-radius: 10px;
+    height: 12px;
+    overflow: hidden;
+    border: 1px solid #76b041;
+    position: relative;
+  }
+  #sudachi-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #76b041, #d4f779);
+    transition: width 0.15s;
+  }
+  #sudachi-label {
+    font-size: 10px;
+    text-align: center;
+    color: #d4f779;
+    margin-top: 2px;
+    font-weight: bold;
+  }
+  #fever-banner {
+    position: absolute;
+    top: 145px;
+    width: 100%;
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
+    color: #d4f779;
+    text-shadow: 0 0 8px #4a7c10, 0 2px 0 #000;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  #result-score {
+    font-size: 42px;
+    font-weight: bold;
+    color: #ffd166;
+    margin: 10px 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="top-row">
+      <div>SCORE: <span id="score-val">0</span></div>
+      <div>TIME: <span id="time-val">60.0</span></div>
+    </div>
+    <div id="quest-board">
+      <div class="quest-title">【つるかめ算】お題の「匹数」と「足の数」をピッタリ揃えろ！</div>
+      <div class="quest-numbers">
+        <div class="quest-item" id="head-box">合計: <span id="cur-heads">0</span> / <span id="tar-heads">3</span> 匹</div>
+        <div class="quest-item" id="leg-box">足: <span id="cur-legs">0</span> / <span id="tar-legs">8</span> 本</div>
+      </div>
+      <div id="sudachi-bar-wrap"><div id="sudachi-bar"></div></div>
+      <div id="sudachi-label">スダチ汁ゲージ（満タンで身が引き締まる！）</div>
+    </div>
+  </div>
+
+  <div id="fever-banner">🍋 スダチ締め発動！超レスポンス＆2倍スコア！ 🍋</div>
+
+  <!-- Title Screen -->
+  <div id="title-screen" class="overlay">
+    <h1>鶴亀スダチはんぺん</h1>
+    <div class="subtitle">ふわふわ物理 × 暗算パズル × 柑橘ブースト</div>
+    <div class="rules-box">
+      ⬜ <b>はんぺん操作：</b>左右ドラッグで移動。<b>フワフワで慣性が強い</b>ので止まりにくい！画面タップで跳ねて早取りボーナス。<br>
+      🧮 <b>つるかめ算：</b>鶴（足2本）と亀（足4本）をキャッチして、お題の<b>合計匹数と足の数</b>をピッタリ合わせると大爆発スコア！オーバーするとパンク！<br>
+      🍋 <b>スダチ効果：</b>スダチを浴びるとゲージ上昇。満タンで<b>「スダチ締め」</b>が発動し、はんぺんの身が引き締まって超機敏になる！
+    </div>
+    <button class="btn" id="start-btn">ゲームスタート</button>
+  </div>
+
+  <!-- Result Screen -->
+  <div id="result-screen" class="overlay hidden">
+    <h1>タイムアップ！</h1>
+    <div class="subtitle" id="result-rank">見習いはんぺん</div>
+    <div id="result-score">0</div>
+    <div class="rules-box" id="result-stats" style="text-align:center;">
+      つるかめ正解数: 0回<br>
+      最大コンボ: 0
+    </div>
+    <button class="btn" id="retry-btn">もう一回遊ぶ</button>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// Web Audio API Synthesizer (BGM & SFX)
+// ==========================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.bgmInterval = null;
+    this.step = 0;
+    this.isFever = false;
+  }
+
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  }
+
+  sfxJump() {
+    this.playTone(220, 'sine', 0.18, 0.2, 480);
+  }
+
+  sfxCatch(type) {
+    if (type === 'crane') {
+      this.playTone(587.33, 'triangle', 0.12, 0.2, 880); // D5 -> A5
+    } else if (type === 'turtle') {
+      this.playTone(196.00, 'square', 0.15, 0.15, 293.66); // G3 -> D4
+    } else if (type === 'sudachi') {
+      this.playTone(783.99, 'sine', 0.25, 0.25, 1318.5); // G5 -> E6
+    }
+  }
+
+  sfxSolve() {
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'triangle', 0.25, 0.22), i * 65);
+    });
+  }
+
+  sfxBust() {
+    this.playTone(160, 'sawtooth', 0.35, 0.25, 55);
+  }
+
+  sfxFever() {
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'square', 0.2, 0.15), i * 50);
+    });
+  }
+
+  startBGM() {
+    this.stopBGM();
+    this.step = 0;
+    const bassLine = [130.81, 130.81, 164.81, 196.00, 174.61, 174.61, 196.00, 246.94];
+    const melody = [523.25, 0, 659.25, 587.33, 523.25, 392.00, 440.00, 493.88];
+    
+    this.bgmInterval = setInterval(() => {
+      if (!this.ctx) return;
+      const idx = this.step % bassLine.length;
+      const tempoMult = this.isFever ? 1.25 : 1.0;
+      
+      // Bass
+      this.playTone(bassLine[idx] * (this.isFever ? 1.12 : 1), 'triangle', 0.16, 0.08);
+      
+      // Melody
+      if (melody[idx] > 0) {
+        this.playTone(melody[idx] * (this.isFever ? 1.12 : 1), 'sine', 0.14, 0.06);
+      }
+      this.step++;
+    }, 210);
+  }
+
+  stopBGM() {
+    if (this.bgmInterval) {
+      clearInterval(this.bgmInterval);
+      this.bgmInterval = null;
+    }
+  }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================
+// Game State & Canvas Setup
+// ==========================================
+const container = document.getElementById('game-container');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let width, height;
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// UI Elements
+const titleScreen = document.getElementById('title-screen');
+const resultScreen = document.getElementById('result-screen');
+const hud = document.getElementById('hud');
+const scoreVal = document.getElementById('score-val');
+const timeVal = document.getElementById('time-val');
+const curHeadsEl = document.getElementById('cur-heads');
+const tarHeadsEl = document.getElementById('tar-heads');
+const curLegsEl = document.getElementById('cur-legs');
+const tarLegsEl = document.getElementById('tar-legs');
+const headBox = document.getElementById('head-box');
+const legBox = document.getElementById('leg-box');
+const sudachiBar = document.getElementById('sudachi-bar');
+const feverBanner = document.getElementById('fever-banner');
+
+// Game Variables
+let gameState = 'TITLE'; // TITLE, PLAYING, RESULT
+let score = 0;
+let timeLeft = 60.0;
+let solvedCount = 0;
+let combo = 0;
+let maxCombo = 0;
+let shakeTime = 0;
+let shakeMagnitude = 0;
+
+// Tsurukame-zan Target
+let targetCranes = 1;
+let targetTurtles = 1;
+let targetHeads = 2;
+let targetLegs = 6;
+let currentStack = []; // array of 'crane' or 'turtle'
+
+// Player (Hanpen)
+const hanpen = {
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  targetX: 0,
+  width: 96,
+  height: 36,
+  squashX: 1,
+  squashY: 1,
+  isGrounded: true,
+  sudachiGauge: 0, // 0 to 100
+  feverTimer: 0
+};
+
+let items = [];
+let particles = [];
+let floatingTexts = [];
+let spawnTimer = 0;
+let lastTime = 0;
+
+// ==========================================
+// Tsurukame-zan Generator
+// ==========================================
+function generateQuest() {
+  currentStack = [];
+  // Scale difficulty slightly with solvedCount
+  const maxTotal = Math.min(2 + Math.floor(solvedCount / 2), 6);
+  const total = Math.floor(Math.random() * (maxTotal - 1)) + 2; // 2 to maxTotal
+  targetCranes = Math.floor(Math.random() * (total + 1));
+  targetTurtles = total - targetCranes;
+  
+  targetHeads = targetCranes + targetTurtles;
+  targetLegs = targetCranes * 2 + targetTurtles * 4;
+  updateQuestHUD();
+}
+
+function updateQuestHUD() {
+  const curHeads = currentStack.length;
+  const curLegs = currentStack.reduce((acc, type) => acc + (type === 'crane' ? 2 : 4), 0);
+
+  curHeadsEl.textContent = curHeads;
+  tarHeadsEl.textContent = targetHeads;
+  curLegsEl.textContent = curLegs;
+  tarLegsEl.textContent = targetLegs;
+
+  headBox.classList.toggle('match', curHeads === targetHeads);
+  legBox.classList.toggle('match', curLegs === targetLegs);
+}
+
+// ==========================================
+// Effects & Feedback
+// ==========================================
+function triggerShake(duration, mag) {
+  shakeTime = duration;
+  shakeMagnitude = mag;
+}
+
+function spawnParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 180;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.4 + Math.random() * 0.3,
+      maxLife: 0.7,
+      color,
+      size: 4 + Math.random() * 5
+    });
+  }
+}
+
+function spawnFloatingText(x, y, text, color = '#fff', size = 20) {
+  floatingTexts.push({
+    x, y,
+    vy: -65,
+    text,
+    color,
+    size,
+    life: 0.9
+  });
+}
+
+// ==========================================
+// Input Handling (Touch & Mouse)
+// ==========================================
+let pointerDown = false;
+let pointerStartX = 0;
+let pointerStartY = 0;
+let pointerStartTime = 0;
+
+function handlePointerDown(clientX, clientY) {
+  if (gameState !== 'PLAYING') return;
+  pointerDown = true;
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  pointerStartX = x;
+  pointerStartY = clientY;
+  pointerStartTime = performance.now();
+  hanpen.targetX = x;
+}
+
+function handlePointerMove(clientX) {
+  if (!pointerDown || gameState !== 'PLAYING') return;
+  const rect = canvas.getBoundingClientRect();
+  hanpen.targetX = Math.max(hanpen.width/2, Math.min(width - hanpen.width/2, clientX - rect.left));
+}
+
+function handlePointerUp() {
+  if (!pointerDown || gameState !== 'PLAYING') return;
+  pointerDown = false;
+  const dt = performance.now() - pointerStartTime;
+  // Quick tap triggers Hanpen Jump!
+  if (dt < 220 && hanpen.isGrounded) {
+    hanpen.vy = -540;
+    hanpen.isGrounded = false;
+    hanpen.squashX = 0.72;
+    hanpen.squashY = 1.35;
+    sound.sfxJump();
+  }
+}
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  handlePointerMove(e.touches[0].clientX);
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  handlePointerUp();
+});
+
+canvas.addEventListener('mousedown', e => handlePointerDown(e.clientX, e.clientY));
+window.addEventListener('mousemove', e => handlePointerMove(e.clientX));
+window.addEventListener('mouseup', () => handlePointerUp());
+
+// ==========================================
+// Game Logic & Update Loop
+// ==========================================
+function startGame() {
+  sound.init();
+  sound.startBGM();
+  score = 0;
+  timeLeft = 60.0;
+  solvedCount = 0;
+  combo = 0;
+  maxCombo = 0;
+  items = [];
+  particles = [];
+  floatingTexts = [];
+  
+  hanpen.x = width / 2;
+  hanpen.y = height - 75;
+  hanpen.targetX = width / 2;
+  hanpen.vx = 0;
+  hanpen.vy = 0;
+  hanpen.isGrounded = true;
+  hanpen.sudachiGauge = 0;
+  hanpen.feverTimer = 0;
+
+  generateQuest();
+  updateHUD();
+
+  titleScreen.classList.add('hidden');
+  resultScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  feverBanner.style.opacity = '0';
+
+  gameState = 'PLAYING';
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function updateHUD() {
+  scoreVal.textContent = score;
+  timeVal.textContent = Math.max(0, timeLeft).toFixed(1);
+  sudachiBar.style.width = `${hanpen.sudachiGauge}%`;
+}
+
+function spawnItem() {
+  const margin = 45;
+  const x = margin + Math.random() * (width - margin * 2);
+  
+  // Determine item type smartly so needed pieces always appear fairly
+  const curCranes = currentStack.filter(t => t === 'crane').length;
+  const curTurtles = currentStack.filter(t => t === 'turtle').length;
+  const needCrane = curCranes < targetCranes;
+  const needTurtle = curTurtles < targetTurtles;
+
+  let type = 'crane';
+  const r = Math.random();
+  if (r < 0.22 && hanpen.feverTimer <= 0) {
+    type = 'sudachi';
+  } else if (needCrane && !needTurtle) {
+    type = Math.random() < 0.72 ? 'crane' : 'turtle';
+  } else if (needTurtle && !needCrane) {
+    type = Math.random() < 0.72 ? 'turtle' : 'crane';
+  } else {
+    type = Math.random() < 0.5 ? 'crane' : 'turtle';
+  }
+
+  const baseSpeed = 165 + Math.min(solvedCount * 12, 130);
+  items.push({
+    x,
+    y: 120,
+    vy: baseSpeed + Math.random() * 55,
+    type,
+    radius: 24,
+    wobbleOffset: Math.random() * Math.PI * 2
+  });
+}
+
+function evaluateCatch(item) {
+  const mult = hanpen.feverTimer > 0 ? 2 : 1;
+  const airBonus = !hanpen.isGrounded ? 1.5 : 1;
+
+  if (item.type === 'sudachi') {
+    sound.sfxCatch('sudachi');
+    spawnParticles(item.x, item.y, '#aacc00', 14);
+    if (hanpen.feverTimer > 0) {
+      hanpen.feverTimer = Math.min(hanpen.feverTimer + 2.5, 8.0);
+      score += 150 * mult;
+      spawnFloatingText(item.x, item.y - 20, 'スダチ延長！+300', '#d4f779', 18);
+    } else {
+      hanpen.sudachiGauge = Math.min(100, hanpen.sudachiGauge + 35);
+      score += 100;
+      spawnFloatingText(item.x, item.y - 20, '酸味チャージ！', '#d4f779', 18);
+      if (hanpen.sudachiGauge >= 100) {
+        hanpen.feverTimer = 7.5;
+        hanpen.sudachiGauge = 0;
+        sound.isFever = true;
+        sound.sfxFever();
+        feverBanner.style.opacity = '1';
+        triggerShake(0.35, 7);
+        spawnParticles(hanpen.x, hanpen.y, '#d4f779', 25);
+      }
+    }
+    return;
+  }
+
+  // Crane or Turtle
+  sound.sfxCatch(item.type);
+  currentStack.push(item.type);
+  const curHeads = currentStack.length;
+  const curLegs = currentStack.reduce((acc, t) => acc + (t === 'crane' ? 2 : 4), 0);
+
+  // Squash Hanpen on catch
+  hanpen.squashX = 1.25;
+  hanpen.squashY = 0.78;
+
+  if (curHeads > targetHeads || curLegs > targetLegs) {
+    // BUST! (パンク)
+    sound.sfxBust();
+    triggerShake(0.4, 10);
+    spawnParticles(hanpen.x, hanpen.y, '#ff595e', 22);
+    spawnFloatingText(hanpen.x, hanpen.y - 40, '足オーバー！パンク！(-2秒)', '#ff595e', 20);
+    timeLeft = Math.max(0, timeLeft - 2.0);
+    combo = 0;
+    currentStack = [];
+    updateQuestHUD();
+  } else if (curHeads === targetHeads && curLegs === targetLegs) {
+    // EXACT SOLVE! (つるかめ大正解)
+    sound.sfxSolve();
+    triggerShake(0.3, 8);
+    solvedCount++;
+    combo++;
+    if (combo > maxCombo) maxCombo = combo;
+
+    const pts = Math.round((500 + targetHeads * 120 + combo * 100) * mult * airBonus);
+    score += pts;
+    timeLeft = Math.min(60, timeLeft + 1.5); // Time bonus!
+
+    spawnParticles(hanpen.x, hanpen.y - 20, '#ffd166', 28);
+    const label = !hanpen.isGrounded ? `空中つるかめ正解！+${pts}` : `つるかめ大正解！+${pts}`;
+    spawnFloatingText(hanpen.x, hanpen.y - 50, label, '#ffd166', 22);
+    generateQuest();
+  } else {
+    // Good progress
+    const pts = Math.round(50 * mult * airBonus);
+    score += pts;
+    const legStr = item.type === 'crane' ? '鶴(+2本)' : '亀(+4本)';
+    spawnParticles(item.x, item.y, '#ffffff', 8);
+    spawnFloatingText(item.x, item.y - 20, `${legStr}`, '#ffffff', 16);
+    updateQuestHUD();
+  }
+}
+
+function update(dt) {
+  timeLeft -= dt;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    endGame();
+    return;
+  }
+
+  // Fever timer
+  if (hanpen.feverTimer > 0) {
+    hanpen.feverTimer -= dt;
+    if (hanpen.feverTimer <= 0) {
+      hanpen.feverTimer = 0;
+      sound.isFever = false;
+      feverBanner.style.opacity = '0';
+    }
+  }
+
+  // Screen shake decay
+  if (shakeTime > 0) {
+    shakeTime -= dt;
+  }
+
+  // Hanpen Physics: Soft/Floaty normally, Tight/Snappy during Sudachi Fever
+  const isTight = hanpen.feverTimer > 0;
+  const accel = isTight ? 110 : 28;
+  const damping = isTight ? 0.72 : 0.88;
+
+  const dx = hanpen.targetX - hanpen.x;
+  hanpen.vx += dx * accel * dt;
+  hanpen.vx *= Math.pow(damping, dt * 60);
+  hanpen.x += hanpen.vx * dt;
+
+  // Clamp bounds
+  const halfW = hanpen.width / 2;
+  if (hanpen.x < halfW) { hanpen.x = halfW; hanpen.vx *= -0.4; }
+  if (hanpen.x > width - halfW) { hanpen.x = width - halfW; hanpen.vx *= -0.4; }
+
+  // Vertical Jump Physics
+  const groundY = height - 75;
+  if (!hanpen.isGrounded) {
+    hanpen.vy += 1350 * dt; // Gravity
+    hanpen.y += hanpen.vy * dt;
+    if (hanpen.y >= groundY) {
+      hanpen.y = groundY;
+      hanpen.vy = 0;
+      hanpen.isGrounded = true;
+      hanpen.squashX = 1.28;
+      hanpen.squashY = 0.75;
+    }
+  }
+
+  // Recover squash/stretch smoothly
+  const speedStretch = Math.min(Math.abs(hanpen.vx) / 1400, 0.25);
+  const targetSX = 1 + speedStretch;
+  const targetSY = 1 - speedStretch * 0.6;
+  hanpen.squashX += (targetSX - hanpen.squashX) * 12 * dt;
+  hanpen.squashY += (targetSY - hanpen.squashY) * 12 * dt;
+
+  // Spawn items
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnItem();
+    spawnTimer = Math.max(0.55, 1.05 - solvedCount * 0.03);
+  }
+
+  // Update items
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    it.y += it.vy * dt;
+    it.x += Math.sin(it.y * 0.03 + it.wobbleOffset) * 28 * dt;
+
+    // Collision with Hanpen
+    const hitX = Math.abs(it.x - hanpen.x) < (hanpen.width * 0.52 + it.radius * 0.7);
+    const hitY = Math.abs(it.y - hanpen.y) < (hanpen.height * 0.6 + it.radius * 0.7);
+
+    if (hitX && hitY) {
+      evaluateCatch(it);
+      items.splice(i, 1);
+      continue;
+    }
+
+    if (it.y > height + 40) {
+      items.splice(i, 1);
+    }
+  }
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 300 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Update floating texts
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y += ft.vy * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
+  updateHUD();
+}
+
+// ==========================================
+// Rendering
+// ==========================================
+function drawHanpen() {
+  ctx.save();
+  ctx.translate(hanpen.x, hanpen.y);
+
+  // Draw stacked creatures riding on top of Hanpen
+  const stackCount = currentStack.length;
+  currentStack.forEach((type, idx) => {
+    const offsetX = (idx - (stackCount - 1) / 2) * 22;
+    const offsetY = -hanpen.height / 2 - 14;
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(type === 'crane' ? '🦢' : '🐢', offsetX, offsetY);
+  });
+
+  ctx.scale(hanpen.squashX, hanpen.squashY);
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.roundRect(-hanpen.width/2, -hanpen.height/2 + 6, hanpen.width, hanpen.height, 14);
+  ctx.fill();
+
+  // Hanpen Body (White & Fluffy, or Citrus-tinted during Fever)
+  const isTight = hanpen.feverTimer > 0;
+  ctx.fillStyle = isTight ? '#f4ffdb' : '#ffffff';
+  ctx.strokeStyle = isTight ? '#9be63c' : '#d8e2dc';
+  ctx.lineWidth = isTight ? 4 : 3;
+
+  ctx.beginPath();
+  ctx.roundRect(-hanpen.width/2, -hanpen.height/2, hanpen.width, hanpen.height, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Cute Face on Hanpen
+  ctx.fillStyle = '#2b2d42';
+  // Eyes
+  ctx.beginPath();
+  ctx.arc(-16, -2, 3.2, 0, Math.PI * 2);
+  ctx.arc(16, -2, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mouth (Determined during fever, relaxed normally)
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#2b2d42';
+  ctx.beginPath();
+  if (isTight) {
+    ctx.moveTo(-6, 4);
+    ctx.lineTo(0, 1);
+    ctx.lineTo(6, 4);
+  } else {
+    ctx.arc(0, 2, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawItem(it) {
+  ctx.save();
+  ctx.translate(it.x, it.y);
+
+  // Soft glow backing
+  ctx.beginPath();
+  ctx.arc(0, 0, it.radius, 0, Math.PI * 2);
+  if (it.type === 'crane') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+  } else if (it.type === 'turtle') {
+    ctx.fillStyle = 'rgba(118, 176, 65, 0.25)';
+  } else {
+    ctx.fillStyle = 'rgba(212, 247, 121, 0.35)';
+  }
+  ctx.fill();
+
+  ctx.font = '32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (it.type === 'crane') {
+    ctx.fillText('🦢', 0, -2);
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('足2', 0, 20);
+  } else if (it.type === 'turtle') {
+    ctx.fillText('🐢', 0, -2);
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#a3e635';
+    ctx.fillText('足4', 0, 20);
+  } else {
+    ctx.fillText('🍋', 0, 0);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#d4f779';
+    ctx.fillText('スダチ', 0, 20);
+  }
+
+  ctx.restore();
+}
+
+function render() {
+  ctx.save();
+
+  // Apply screen shake
+  if (shakeTime > 0) {
+    const sx = (Math.random() - 0.5) * shakeMagnitude * 2;
+    const sy = (Math.random() - 0.5) * shakeMagnitude * 2;
+    ctx.translate(sx, sy);
+  }
+
+  // Clear background
+  ctx.clearRect(0, 0, width, height);
+
+  // Fever background aura
+  if (hanpen.feverTimer > 0) {
+    ctx.fillStyle = 'rgba(155, 230, 60, 0.14)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Ground line (Oden broth surface)
+  ctx.fillStyle = 'rgba(255, 235, 180, 0.12)';
+  ctx.fillRect(0, height - 55, width, 55);
+  ctx.strokeStyle = 'rgba(255, 235, 180, 0.3)';
+  ctx.beginPath();
+  ctx.moveTo(0, height - 55);
+  ctx.lineTo(width, height - 55);
+  ctx.stroke();
+
+  // Draw Items
+  items.forEach(drawItem);
+
+  // Draw Hanpen
+  drawHanpen();
+
+  // Draw Particles
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // Draw Floating Texts
+  floatingTexts.forEach(ft => {
+    ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+    ctx.font = `bold ${ft.size}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#000';
+    ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function loop(now) {
+  if (gameState !== 'PLAYING') return;
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  update(dt);
+  render();
+
+  if (gameState === 'PLAYING') {
+    requestAnimationFrame(loop);
+  }
+}
+
+function endGame() {
+  gameState = 'RESULT';
+  sound.stopBGM();
+  sound.isFever = false;
+  hud.classList.add('hidden');
+  feverBanner.style.opacity = '0';
+  resultScreen.classList.remove('hidden');
+
+  document.getElementById('result-score').textContent = score;
+  document.getElementById('result-stats').innerHTML = `
+    つるかめ算 正解数: <b>${solvedCount} 回</b><br>
+    最大コンボ: <b>${maxCombo} 連続</b>
+  `;
+
+  let rank = 'ふわふわ見習いはんぺん';
+  if (score >= 12000) rank = '伝説の特上スダチはんぺん神';
+  else if (score >= 7500) rank = '暗算マスター紀文級はんぺん';
+  else if (score >= 4000) rank = '引き締まり特選はんぺん';
+  document.getElementById('result-rank').textContent = `称号：【${rank}】`;
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('retry-btn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
