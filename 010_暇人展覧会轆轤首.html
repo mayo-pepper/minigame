@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>暇人ギャラリー 〜首が伸びるほど退屈〜</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #1a1817;
+    color: #f4f1ea;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    height: 100vh;
+    max-height: 820px;
+    background: #2b2623;
+    border-left: 2px solid #4a403a;
+    border-right: 2px solid #4a403a;
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 17, 15, 0.88);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: 26px;
+    color: #e6c27a;
+    margin: 0 0 8px 0;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #b8aea3;
+    margin-bottom: 20px;
+  }
+  .rule-box {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid #5c4f42;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    margin-bottom: 24px;
+    width: 100%;
+  }
+  .rule-box strong {
+    color: #e6c27a;
+  }
+  button {
+    background: linear-gradient(180deg, #e6c27a, #b88f46);
+    color: #1a1510;
+    border: none;
+    border-radius: 30px;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(230, 194, 122, 0.4);
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: scale(0.95);
+  }
+  .score-big {
+    font-size: 42px;
+    font-weight: bold;
+    color: #e6c27a;
+    margin: 10px 0;
+  }
+  .reason-text {
+    font-size: 16px;
+    color: #ff7b72;
+    font-weight: bold;
+    margin-bottom: 16px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- スタート画面 -->
+  <div id="start-screen" class="overlay">
+    <h1>暇人ギャラリー</h1>
+    <div class="subtitle">〜首が伸びるほど退屈〜</div>
+    <div class="rule-box">
+      <div>① <strong>暇人</strong>なので何もしないと退屈で<strong>首が伸びます</strong>。天井に頭がぶつかるとアウト！</div>
+      <div style="margin-top:6px;">② <strong>展覧会</strong>の作品をタップすると「鑑賞」して退屈が紛れ、首が縮みます。</div>
+      <div style="margin-top:6px;">③ <strong>高い位置の高級絵画</strong>は首が伸びていないと顔が届きません！あえて暇になって首を伸ばそう。</div>
+      <div style="margin-top:6px;">④ <strong>学芸員（赤ランプ）</strong>が見ている時に首が伸びすぎていると怪しまれて退場！</div>
+    </div>
+    <button id="start-btn">入館する（音が出ます）</button>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1>退館処分</h1>
+    <div id="gameover-reason" class="reason-text">天井に頭をぶつけた！</div>
+    <div>鑑賞スコア</div>
+    <div id="final-score" class="score-big">0</div>
+    <div id="rank-text" style="margin-bottom: 24px; color: #d0c7bc; font-size: 14px;">称号：ただの暇人</div>
+    <button id="retry-btn">もう一度入館する</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+
+  // 画面リサイズ対応
+  let width, height;
+  function resize() {
+    width = container.clientWidth;
+    height = container.clientHeight;
+    canvas.width = width;
+    canvas.height = height;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Web Audio API サウンドエンジン ---
+  let audioCtx = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, audioCtx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  // 効果音各種
+  const SE = {
+    admire: () => { // 鑑賞成功（キラッ）
+      playTone(587.33, 'sine', 0.12, 0.12);
+      setTimeout(() => playTone(880, 'triangle', 0.2, 0.12), 60);
+    },
+    highAdmire: () => { // 高額絵画鑑賞（豪華な和音）
+      playTone(523.25, 'triangle', 0.25, 0.14);
+      setTimeout(() => playTone(659.25, 'triangle', 0.25, 0.14), 50);
+      setTimeout(() => playTone(1046.50, 'sine', 0.35, 0.15), 100);
+    },
+    miss: () => { // 届かない
+      playTone(180, 'sawtooth', 0.15, 0.1, 120);
+    },
+    alert: () => { // 学芸員警告
+      playTone(880, 'square', 0.08, 0.08);
+      setTimeout(() => playTone(880, 'square', 0.08, 0.08), 110);
+    },
+    gameover: () => { // 退場
+      playTone(300, 'sawtooth', 0.4, 0.15, 80);
+    }
+  };
+
+  // 展覧会風の少し不穏で優雅なチップチューンワルツBGM
+  const bgmNotes = [
+    261.63, 329.63, 392.00, // C E G
+    246.94, 329.63, 392.00, // B E G
+    220.00, 261.63, 329.63, // A C E
+    196.00, 246.94, 392.00  // G B G
+  ];
+
+  function startBGM() {
+    stopBGM();
+    bgmStep = 0;
+    bgmTimer = setInterval(() => {
+      if (gameState !== 'PLAYING') return;
+      // 首が伸びるほどBPMが少し不安定になる演出
+      const detune = (neckLength / maxNeckLength) * 15;
+      const baseFreq = bgmNotes[bgmStep % bgmNotes.length] + (Math.random() * detune - detune / 2);
+      const isDownbeat = bgmStep % 3 === 0;
+      playTone(isDownbeat ? baseFreq * 0.5 : baseFreq, isDownbeat ? 'triangle' : 'sine', 0.22, isDownbeat ? 0.08 : 0.05);
+      bgmStep++;
+    }, 320);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // --- ゲーム状態管理 ---
+  let gameState = 'START'; // START, PLAYING, GAMEOVER
+  let score = 0;
+  let timeElapsed = 0;
+  let shakeTime = 0;
+  let particles = [];
+  let floatingTexts = [];
+
+  // プレイヤー（暇人・轆轤首）
+  const baseFloorY = () => height - 90;
+  const ceilingY = 65;
+  let neckLength = 20;
+  let maxNeckLength = 500;
+  let headY = 0;
+  let headX = 0;
+  let neckWobble = 0;
+
+  // 展覧会の絵画リスト
+  let paintings = [];
+  let spawnTimer = 0;
+
+  // 学芸員（監視システム）
+  let curatorState = 'SAFE'; // SAFE, WARNING, WATCHING
+  let curatorTimer = 4.0;
+  const safeNeckLimit = 155; // 監視中に許容される首の長さ
+
+  // 絵画の種類定義
+  const ART_TYPES = [
+    { name: 'りんごの絵', color: '#d9534f', frame: '#8c6239', points: 100, shrink: 45, tier: 0 },
+    { name: '青い壺', color: '#428bca', frame: '#a67c52', points: 150, shrink: 55, tier: 0 },
+    { name: '叫ぶ暇人', color: '#f0ad4e', frame: '#d4af37', points: 350, shrink: 80, tier: 1 },
+    { name: '黄金のモナリザ', color: '#ffd700', frame: '#fff099', points: 800, shrink: 120, tier: 2 }
+  ];
+
+  function resetGame() {
+    score = 0;
+    timeElapsed = 0;
+    neckLength = 30;
+    paintings = [];
+    particles = [];
+    floatingTexts = [];
+    curatorState = 'SAFE';
+    curatorTimer = 7.0;
+    maxNeckLength = baseFloorY() - ceilingY - 35;
+
+    // 初期絵画を2枚配置
+    spawnPainting(0);
+    spawnPainting(1);
+  }
+
+  function spawnPainting(forceTier = null) {
+    // 時間経過で高い位置（tier 1, 2）の出現率アップ
+    let tier = forceTier;
+    if (tier === null) {
+      const r = Math.random();
+      if (r < 0.45) tier = 0;       // 低い位置（普通の首で届く）
+      else if (r < 0.80) tier = 1;  // 中間の高さ（少し首を伸ばす必要あり）
+      else tier = 2;                // 高い位置（ろくろ首状態でないと届かない！）
+    }
+
+    const candidates = ART_TYPES.filter(a => a.tier === tier);
+    const template = candidates[Math.floor(Math.random() * candidates.length)];
+
+    // 高さ位置の決定
+    const floor = baseFloorY();
+    let yPos;
+    if (tier === 0) yPos = floor - 95 - Math.random() * 40;
+    else if (tier === 1) yPos = floor - 210 - Math.random() * 50;
+    else yPos = ceilingY + 65 + Math.random() * 45;
+
+    // 左右どちらから流れてくるか
+    const fromLeft = Math.random() < 0.5;
+    const speed = (55 + Math.min(timeElapsed * 1.2, 75)) * (fromLeft ? 1 : -1);
+
+    paintings.push({
+      ...template,
+      x: fromLeft ? -60 : width + 60,
+      y: yPos,
+      w: tier === 2 ? 76 : 64,
+      h: tier === 2 ? 84 : 70,
+      vx: speed,
+      admired: false,
+      alpha: 1
+    });
+  }
+
+  function addFloatingText(x, y, text, color = '#fff') {
+    floatingTexts.push({ x, y, text, color, life: 1.0 });
+  }
+
+  function addParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 120;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        color,
+        life: 0.6 + Math.random() * 0.3
+      });
+    }
+  }
+
+  function triggerGameOver(reason) {
+    gameState = 'GAMEOVER';
+    stopBGM();
+    SE.gameover();
+    shakeTime = 0.4;
+
+    document.getElementById('gameover-reason').textContent = reason;
+    document.getElementById('final-score').textContent = score.toLocaleString();
+
+    let rank = '称号：ただの暇人';
+    if (score >= 8000) rank = '称号：人間国宝級の轆轤首';
+    else if (score >= 4500) rank = '称号：天井知らずの美術評論家';
+    else if (score >= 2000) rank = '称号：首長ギャラリー常連';
+    else if (score >= 800) rank = '称号：ちょっと退屈な来館者';
+    document.getElementById('rank-text').textContent = rank;
+
+    document.getElementById('gameover-screen').classList.remove('hidden');
+  }
+
+  // --- タップ／クリック操作（絵画の鑑賞） ---
+  function handleInput(clientX, clientY) {
+    if (gameState !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    const tapX = clientX - rect.left;
+    const tapY = clientY - rect.top;
+
+    // タップした位置の絵画を探す（後ろから判定）
+    for (let i = paintings.length - 1; i >= 0; i--) {
+      const p = paintings[i];
+      if (p.admired) continue;
+
+      const hitMargin = 22; // スマホで押しやすいように判定を広めに
+      if (
+        tapX >= p.x - p.w / 2 - hitMargin &&
+        tapX <= p.x + p.w / 2 + hitMargin &&
+        tapY >= p.y - p.h / 2 - hitMargin &&
+        tapY <= p.y + p.h / 2 + hitMargin
+      ) {
+        // 顔の高さ（headY）が絵画に届いているか判定！
+        const reachDistance = Math.abs(headY - p.y);
+        const maxReach = 68; // 顔の鑑賞可能範囲
+
+        if (reachDistance <= maxReach) {
+          // 鑑賞成功！
+          p.admired = true;
+          score += p.points;
+          neckLength = Math.max(15, neckLength - p.shrink);
+          shakeTime = p.tier === 2 ? 0.18 : 0.08;
+
+          if (p.tier === 2) {
+            SE.highAdmire();
+            addFloatingText(p.x, p.y - 20, `神鑑賞!! +${p.points}`, '#ffd700');
+            addParticles(p.x, p.y, '#ffd700', 22);
+          } else {
+            SE.admire();
+            addFloatingText(p.x, p.y - 15, `ふむふむ +${p.points}`, '#7ee787');
+            addParticles(p.x, p.y, '#7ee787', 12);
+          }
+        } else {
+          // 首の長さが足りなくて届かない！
+          SE.miss();
+          shakeTime = 0.1;
+          const msg = headY > p.y ? '高すぎて届かない！首を伸ばせ！' : '低すぎて見えない！';
+          addFloatingText(p.x, p.y - 10, msg, '#ff7b72');
+        }
+        return;
+      }
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleInput(e.clientX, e.clientY);
+  });
+
+  // --- メインループ ---
+  let lastTime = performance.now();
+
+  function update(dt) {
+    if (gameState !== 'PLAYING') return;
+
+    timeElapsed += dt;
+    neckWobble += dt * 4.5;
+
+    // 1. 暇人なので自動で首が伸びる（時間経過で少しずつ加速）
+    const growSpeed = 34 + Math.min(timeElapsed * 0.7, 32);
+    neckLength += growSpeed * dt;
+
+    const floor = baseFloorY();
+    headX = width / 2 + Math.sin(neckWobble) * (neckLength * 0.08);
+    headY = floor - 45 - neckLength;
+
+    // 天井激突チェック
+    if (headY <= ceilingY + 14) {
+      triggerGameOver('退屈すぎて首が天井を突き破った！');
+      return;
+    }
+
+    // 2. 学芸員の監視サイクル
+    curatorTimer -= dt;
+    if (curatorState === 'SAFE' && curatorTimer <= 0) {
+      curatorState = 'WARNING';
+      curatorTimer = 1.6; // 警告時間
+      SE.alert();
+    } else if (curatorState === 'WARNING' && curatorTimer <= 0) {
+      curatorState = 'WATCHING';
+      curatorTimer = 2.2; // 監視時間
+    } else if (curatorState === 'WATCHING') {
+      // 監視中に首が長すぎるとアウト！
+      if (neckLength > safeNeckLimit) {
+        triggerGameOver('学芸員に「首が長すぎる不審者」として通報された！');
+        return;
+      }
+      if (curatorTimer <= 0) {
+        curatorState = 'SAFE';
+        curatorTimer = Math.max(2.8, 5.2 - timeElapsed * 0.04);
+      }
+    }
+
+    // 3. 絵画のスポーンと移動
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnPainting();
+      spawnTimer = Math.max(0.5, 0.7 - timeElapsed * 0.015);
+    }
+
+    for (let i = paintings.length - 1; i >= 0; i--) {
+      const p = paintings[i];
+      p.x += p.vx * dt;
+      if (p.admired) {
+        p.y -= 40 * dt;
+        p.alpha -= 2.2 * dt;
+      }
+      if (p.alpha <= 0 || p.x < -120 || p.x > width + 120) {
+        paintings.splice(i, 1);
+      }
+    }
+
+    // 4. エフェクト更新
+    if (shakeTime > 0) shakeTime -= dt;
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 35 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- 描画処理 ---
+  function draw() {
+    ctx.save();
+
+    // 画面シェイク
+    if (shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * 10;
+      const dy = (Math.random() - 0.5) * 10;
+      ctx.translate(dx, dy);
+    }
+
+    // 背景（美術館の壁紙）
+    ctx.fillStyle = '#2b2623';
+    ctx.fillRect(0, 0, width, height);
+
+    // 壁の縦ストライプ模様
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+    for (let x = 0; x < width; x += 36) {
+      ctx.fillRect(x, ceilingY, 18, baseFloorY() - ceilingY);
+    }
+
+    // 監視中の背景警告フラッシュ
+    if (curatorState === 'WATCHING') {
+      ctx.fillStyle = 'rgba(220, 53, 69, 0.14)';
+      ctx.fillRect(0, 0, width, height);
+    } else if (curatorState === 'WARNING') {
+      ctx.fillStyle = 'rgba(255, 193, 7, 0.08)';
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // 天井（デッドライン）
+    ctx.fillStyle = '#181412';
+    ctx.fillRect(0, 0, width, ceilingY);
+    ctx.strokeStyle = '#ff5555';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, ceilingY);
+    ctx.lineTo(width, ceilingY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 学芸員の安全ライン（監視中の首限界高さ）
+    const floor = baseFloorY();
+    const limitY = floor - 45 - safeNeckLimit;
+    if (curatorState === 'WARNING' || curatorState === 'WATCHING') {
+      ctx.strokeStyle = curatorState === 'WATCHING' ? '#ff4444' : '#ffbb33';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(0, limitY);
+      ctx.lineTo(width, limitY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = curatorState === 'WATCHING' ? '#ff6666' : '#ffbb33';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('▲ 監視ライン（これ以上首を伸ばすな！）', 12, limitY - 6);
+    }
+
+    // 鑑賞可能レンジの可視化（頭の周りのオーラ）
+    ctx.beginPath();
+    ctx.arc(headX, headY, 68, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(230, 194, 122, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(230, 194, 122, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 絵画の描画
+    paintings.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.translate(p.x, p.y);
+
+      // 届いている絵画は枠が光る
+      const inReach = !p.admired && Math.abs(headY - p.y) <= 68;
+      if (inReach) {
+        ctx.shadowColor = '#ffd700';
+        ctx.shadowBlur = 15;
+      }
+
+      // 額縁
+      ctx.fillStyle = p.frame;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.shadowBlur = 0;
+
+      // キャンバス内側
+      ctx.fillStyle = '#f5f2eb';
+      ctx.fillRect(-p.w / 2 + 6, -p.h / 2 + 6, p.w - 12, p.h - 12);
+
+      // アート模様（簡易イラスト）
+      ctx.fillStyle = p.color;
+      if (p.tier === 0) {
+        ctx.beginPath();
+        ctx.arc(0, 2, 14, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.tier === 1) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 高級絵画（王冠風）
+        ctx.beginPath();
+        ctx.moveTo(-16, 12);
+        ctx.lineTo(-16, -10);
+        ctx.lineTo(-6, 2);
+        ctx.lineTo(0, -14);
+        ctx.lineTo(6, 2);
+        ctx.lineTo(16, -10);
+        ctx.lineTo(16, 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 価格・ポイント表示
+      ctx.fillStyle = inReach ? '#ffd700' : '#ccc';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${p.points}pt`, 0, p.h / 2 + 14);
+
+      ctx.restore();
+    });
+
+    // 床の描画
+    ctx.fillStyle = '#1c1815';
+    ctx.fillRect(0, floor, width, height - floor);
+    ctx.fillStyle = '#4a3c31';
+    ctx.fillRect(0, floor, width, 4);
+
+    // --- 主人公（暇人・轆轤首）の描画 ---
+    const bodyX = width / 2;
+    const bodyY = floor;
+
+    // 胴体（カジュアルな暇人服）
+    ctx.fillStyle = '#5c768d';
+    ctx.beginPath();
+    ctx.roundRect(bodyX - 22, bodyY - 46, 44, 46, [12, 12, 0, 0]);
+    ctx.fill();
+
+    // 暇そうにポケットに突っ込んだ腕
+    ctx.strokeStyle = '#3d5061';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bodyX - 12, bodyY - 32);
+    ctx.lineTo(bodyX - 16, bodyY - 12);
+    ctx.moveTo(bodyX + 12, bodyY - 32);
+    ctx.lineTo(bodyX + 16, bodyY - 12);
+    ctx.stroke();
+
+    // 伸びる首（ベジェ曲線でなめらかに）
+    ctx.strokeStyle = '#f2cbb0';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bodyX, bodyY - 44);
+    ctx.bezierCurveTo(
+      bodyX - Math.sin(neckWobble) * 18, bodyY - 44 - neckLength * 0.35,
+      headX + Math.sin(neckWobble) * 18, bodyY - 44 - neckLength * 0.7,
+      headX, headY
+    );
+    ctx.stroke();
+
+    // 首の輪郭線
+    ctx.strokeStyle = '#c99b7e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 頭部
+    ctx.save();
+    ctx.translate(headX, headY);
+    ctx.rotate(Math.sin(neckWobble) * 0.12);
+
+    // 顔ベース
+    ctx.fillStyle = '#f2cbb0';
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c99b7e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 髪の毛（ボサボサの暇人ヘア）
+    ctx.fillStyle = '#222';
+    ctx.beginPath();
+    ctx.arc(0, -4, 18, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // 表情（退屈度合いによって変化）
+    const boredomRatio = neckLength / maxNeckLength;
+    ctx.fillStyle = '#222';
+    if (curatorState === 'WATCHING' && neckLength > safeNeckLimit * 0.8) {
+      // 焦り顔
+      ctx.beginPath();
+      ctx.arc(-6, -1, 2.5, 0, Math.PI * 2);
+      ctx.arc(6, -1, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 4, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (boredomRatio > 0.55) {
+      // めちゃくちゃ退屈・虚無顔（半目＋あくび）
+      ctx.fillRect(-9, -2, 6, 2);
+      ctx.fillRect(3, -2, 6, 2);
+      ctx.beginPath();
+      ctx.arc(0, 8, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 普通の無気力顔
+      ctx.beginPath();
+      ctx.arc(-6, -1, 2, 0, Math.PI * 2);
+      ctx.arc(6, -1, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-4, 7);
+      ctx.lineTo(4, 7);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // --- パーティクル＆テキスト描画 ---
+    particles.forEach(pt => {
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    floatingTexts.forEach(ft => {
+      ctx.fillStyle = ft.color;
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+    });
+    ctx.globalAlpha = 1;
+
+    // --- 上部HUD（スコア＆学芸員ステータス） ---
+    ctx.fillStyle = '#e6c27a';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SCORE: ${score.toLocaleString()}`, 14, 38);
+
+    // 学芸員インジケーター
+    ctx.textAlign = 'right';
+    if (curatorState === 'SAFE') {
+      ctx.fillStyle = '#7ee787';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('● 学芸員：よそ見中', width - 14, 36);
+    } else if (curatorState === 'WARNING') {
+      ctx.fillStyle = '#ffbb33';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('▲ 学芸員が振り返る！', width - 14, 36);
+    } else {
+      ctx.fillStyle = '#ff5555';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('■ 監視中！首を縮めろ！', width - 14, 36);
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // --- ボタンイベント ---
+  document.getElementById('start-btn').addEventListener('click', () => {
+    initAudio();
+    document.getElementById('start-screen').classList.add('hidden');
+    resetGame();
+    gameState = 'PLAYING';
+    startBGM();
+  });
+
+  document.getElementById('retry-btn').addEventListener('click', () => {
+    initAudio();
+    document.getElementById('gameover-screen').classList.add('hidden');
+    resetGame();
+    gameState = 'PLAYING';
+    startBGM();
+  });
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
