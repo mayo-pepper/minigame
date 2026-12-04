@@ -1,0 +1,103 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MINI GAME</title>
+<style>
+body {
+  font-family: sans-serif;
+  background: #f4f6fa;
+  margin: 0;
+  padding: 24px 16px;
+  color: #333;
+}
+h1 { text-align: center; }
+#games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+  max-width: 900px;
+  margin: 30px auto;
+}
+.card {
+  background: white;
+  padding: 24px 12px;
+  border-radius: 14px;
+  text-align: center;
+  text-decoration: none;
+  color: #333;
+  box-shadow: 0 2px 8px #0001;
+  transition: transform .2s;
+}
+.card:hover { transform: translateY(-4px); }
+.card .icon { font-size: 32px; }
+.card .name { font-weight: bold; margin-top: 10px; }
+#status { text-align: center; color: #777; }
+</style>
+</head>
+<body>
+
+<h1>🎮 MINI GAME</h1>
+<p id="status">ゲームを読み込み中...</p>
+<div id="games"></div>
+
+<script>
+const API =
+  "https://api.github.com/repos/mayo-pepper/minigame/contents/";
+
+async function loadGames() {
+  const status = document.getElementById("status");
+  const container = document.getElementById("games");
+
+  try {
+    const response = await fetch(API);
+    if (!response.ok) throw new Error("取得に失敗しました");
+
+    const files = await response.json();
+
+    const games = files
+      .filter(file =>
+        file.type === "file" &&
+        file.name.toLowerCase().endsWith(".html") &&
+        file.name.toLowerCase() !== "index.html"
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    container.innerHTML = "";
+
+    games.forEach(file => {
+      const name = file.name.replace(/\.html$/i, "");
+
+      const link = document.createElement("a");
+      link.className = "card";
+      link.href = "./" + encodeURIComponent(file.name);
+
+      const icon = document.createElement("div");
+      icon.className = "icon";
+      icon.textContent = "🎯";
+
+      const title = document.createElement("div");
+      title.className = "name";
+      title.textContent = name;
+
+      link.append(icon, title);
+      container.appendChild(link);
+    });
+
+    status.textContent = games.length
+      ? `${games.length} 個のゲーム`
+      : "ゲームがまだありません";
+
+  } catch (error) {
+    status.textContent =
+      "ゲーム一覧を取得できませんでした。";
+  }
+}
+
+loadGames();
+</script>
+
+</body>
+</html>
