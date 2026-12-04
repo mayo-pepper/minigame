@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ヘリコプター村長会議 〜襖の向こうの決議〜</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #1a1612;
+    overflow: hidden;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100%;
+    max-height: 900px;
+    background: #2b231d;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(20, 15, 10, 0.85);
+    color: #fff;
+    text-align: center;
+    padding: 20px;
+    z-index: 10;
+    transition: opacity 0.2s;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: 26px;
+    margin: 0 0 10px;
+    color: #f4d03f;
+    text-shadow: 2px 2px 0 #7e5109, 0 0 15px rgba(244, 208, 63, 0.5);
+    line-height: 1.3;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #e5e7e9;
+    margin-bottom: 20px;
+    background: rgba(255,255,255,0.1);
+    padding: 4px 12px;
+    border-radius: 20px;
+  }
+  .rules {
+    background: rgba(45, 36, 28, 0.95);
+    border: 2px solid #b7950b;
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 25px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    width: 100%;
+  }
+  .rules b {
+    color: #f4d03f;
+  }
+  .btn {
+    background: linear-gradient(180deg, #e74c3c, #c0392b);
+    color: #fff;
+    border: 3px solid #f9e79f;
+    border-radius: 30px;
+    padding: 15px 40px;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #78281f, 0 10px 20px rgba(0,0,0,0.5);
+    transition: transform 0.05s;
+  }
+  .btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #78281f;
+  }
+  #result-score {
+    font-size: 42px;
+    font-weight: bold;
+    color: #f4d03f;
+    margin: 10px 0;
+  }
+  #result-rank {
+    font-size: 20px;
+    color: #58d68d;
+    margin-bottom: 20px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- タイトル画面 -->
+  <div id="start-screen" class="overlay">
+    <div class="subtitle">お題：襖 × ヘリコプター × 村長会議</div>
+    <h1>ヘリコプター村長会議<br>〜襖の向こうの決議〜</h1>
+    <div class="rules">
+      🚁 <b>【操作】</b>画面長押しで上昇、離して下降！<br>
+      🚪 <b>【襖（ふすま）】</b>閉まった襖はそのまま突っ込むと激突！<br>
+      👴 <b>【村長会議】</b>会議中の村長たちの頭上を通り、ローターの<b>「風圧」</b>で資料を吹き飛ばせ！<br>
+      ⚡ <b>【緊急動議】</b>全員の資料が舞い上がると会議が紛糾し、その熱気で<b>前の襖が勝手に全開</b>になるぞ！
+    </div>
+    <button id="start-btn" class="btn">会議に乱入する</button>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1 id="gameover-title">襖に激突！</h1>
+    <div id="gameover-reason" style="font-size:14px; color:#ccc; margin-bottom:10px;">閉会となりました</div>
+    <div>可決した議案数</div>
+    <div id="result-score">0 件</div>
+    <div id="result-rank">称号：見習いパイロット</div>
+    <button id="retry-btn" class="btn">もう一度乱入する</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const startBtn = document.getElementById('start-btn');
+  const retryBtn = document.getElementById('retry-btn');
+  const resultScoreEl = document.getElementById('result-score');
+  const resultRankEl = document.getElementById('result-rank');
+  const gameoverReasonEl = document.getElementById('gameover-reason');
+
+  // 論理解像度（縦画面比率）
+  const W = 400;
+  const H = 720;
+  canvas.width = W;
+  canvas.height = H;
+
+  // --- Web Audio API サウンドエンジン ---
+  let audioCtx = null;
+  let bgmTimer = null;
+  let rotorTimer = null;
+  let isMuted = false;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  // 効果音：ローター音（ループ）
+  function startRotorSound() {
+    stopRotorSound();
+    let step = 0;
+    rotorTimer = setInterval(() => {
+      if (!audioCtx || gameState !== 'PLAYING') return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      // 上昇中はピッチと音量が上がる
+      const baseFreq = isPressing ? 95 : 55;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq + (step % 2) * 15, now);
+      osc.frequency.exponentialRampToValueAtTime(30, now + 0.06);
+
+      gain.gain.setValueAtTime(isPressing ? 0.08 : 0.03, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.065);
+      step++;
+    }, isPressing ? 55 : 85);
+  }
+
+  function stopRotorSound() {
+    if (rotorTimer) {
+      clearInterval(rotorTimer);
+      rotorTimer = null;
+    }
+  }
+
+  // 効果音：資料が吹き飛ぶ音
+  function playPaperSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(500 + Math.random() * 300, now);
+    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.08);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  // 効果音：襖が勢いよく開く音（ガラガラッ！）
+  function playFusumaOpenSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    // ノイズ生成
+    const bufferSize = audioCtx.sampleRate * 0.35;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.frequency.linearRampToValueAtTime(800, now + 0.35);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start(now);
+
+    // 決定の和太鼓風ドン！
+    const drum = audioCtx.createOscillator();
+    const drumGain = audioCtx.createGain();
+    drum.type = 'sine';
+    drum.frequency.setValueAtTime(160, now);
+    drum.frequency.exponentialRampToValueAtTime(45, now + 0.3);
+    drumGain.gain.setValueAtTime(0.4, now);
+    drumGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    drum.connect(drumGain);
+    drumGain.connect(audioCtx.destination);
+    drum.start(now);
+    drum.stop(now + 0.31);
+  }
+
+  // 効果音：激突音
+  function playCrashSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(20, now + 0.4);
+    gain.gain.setValueAtTime(0.4, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.41);
+  }
+
+  // BGM：緊迫感のある和風ヨナ抜き音階ループ
+  function startBGM() {
+    stopBGM();
+    // Dマイナーペンタトニック / 都節音階風
+    const notes = [293.66, 311.13, 392.00, 440.00, 466.16, 587.33, 466.16, 440.00];
+    const bassNotes = [146.83, 146.83, 196.00, 146.83, 174.61, 174.61, 220.00, 146.83];
+    let idx = 0;
+    bgmTimer = setInterval(() => {
+      if (!audioCtx || gameState !== 'PLAYING') return;
+      const now = audioCtx.currentTime;
+
+      // メロディ
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(notes[idx % notes.length], now);
+      gain.gain.setValueAtTime(0.035, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+
+      // ベース
+      const bass = audioCtx.createOscillator();
+      const bGain = audioCtx.createGain();
+      bass.type = 'triangle';
+      bass.frequency.setValueAtTime(bassNotes[idx % bassNotes.length], now);
+      bGain.gain.setValueAtTime(0.07, now);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      bass.connect(bGain);
+      bGain.connect(audioCtx.destination);
+      bass.start(now);
+      bass.stop(now + 0.19);
+
+      idx++;
+    }, 180);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // --- ゲーム状態変数 ---
+  let gameState = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+  let score = 0;
+  let frameCount = 0;
+  let isPressing = false;
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+  let speed = 2.6;
+
+  // ヘリコプター
+  const heli = {
+    x: 85,
+    y: 250,
+    vy: 0,
+    w: 54,
+    h: 26,
+    rotorAngle: 0,
+    windPower: 0
+  };
+
+  // オブジェクト配列
+  let rooms = [];       // 和室の区画（襖＋村長会議セット）
+  let papers = [];      // 舞い上がる資料
+  let popups = [];      // 「異議あり！」「可決！」などの吹き出し
+  let tatamiOffset = 0;
+
+  const AGENDAS = [
+    "村の予算でヘリ購入",
+    "全戸に純金製しゃもじ",
+    "村長選をじゃんけん化",
+    "盆踊りのBPMを200に",
+    "役場の屋根を茅葺きに",
+    "村の公用語を訛りのみに",
+    "熊との和解条約締結",
+    "温泉の湯加減を熱湯に",
+    "特産品を「空気」に決定",
+    "村長会議を空中開催"
+  ];
+
+  const MAYOR_NAMES = ["山田村長", "佐藤村長", "鈴木村長", "高橋村長", "田中村長", "伊藤村長"];
+
+  function triggerShake(duration, intensity) {
+    shakeTime = duration;
+    shakeIntensity = intensity;
+  }
+
+  function addPopup(x, y, text, color = '#fff', size = 18) {
+    popups.push({
+      x, y, text, color, size,
+      vy: -1.5,
+      life: 55,
+      maxLife: 55
+    });
+  }
+
+  function spawnPaper(x, y) {
+    papers.push({
+      x,
+      y,
+      vx: (Math.random() - 0.3) * 6,
+      vy: -4 - Math.random() * 5,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.3,
+      w: 14,
+      h: 18,
+      life: 90
+    });
+  }
+
+  function createRoom(startX) {
+    const roomWidth = 340 + Math.min(score * 5, 80);
+    const mayorCount = Math.min(2 + Math.floor(score / 3), 4);
+    const mayors = [];
+    const tableStart = startX + 55;
+    const tableWidth = roomWidth - 135;
+
+    for (let i = 0; i < mayorCount; i++) {
+      const mx = tableStart + (tableWidth / (mayorCount + 1)) * (i + 1);
+      mayors.push({
+        x: mx,
+        y: H - 115,
+        name: MAYOR_NAMES[Math.floor(Math.random() * MAYOR_NAMES.length)],
+        papersLeft: 3,        // 机の上の資料枚数
+        agitated: false,      // 資料が全部飛んで立ち上がった状態
+        armAngle: 0,
+        speechTimer: 0
+      });
+    }
+
+    return {
+      x: startX,
+      width: roomWidth,
+      agenda: AGENDAS[Math.floor(Math.random() * AGENDAS.length)],
+      mayors: mayors,
+      fusumaX: startX + roomWidth - 36,
+      fusumaOpenProgress: 0, // 0 = 完全に閉まっている, 1 = 全開
+      isOpen: false,
+      passed: false
+    };
+  }
+
+  function resetGame() {
+    score = 0;
+    frameCount = 0;
+    speed = 2.5;
+    heli.y = 260;
+    heli.vy = 0;
+    heli.windPower = 0;
+    papers = [];
+    popups = [];
+    rooms = [];
+
+    // 最初の部屋を配置
+    rooms.push(createRoom(120));
+    rooms.push(createRoom(120 + rooms[0].width));
+  }
+
+  function startGame() {
+    initAudio();
+    resetGame();
+    gameState = 'PLAYING';
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    startBGM();
+    startRotorSound();
+    addPopup(heli.x + 40, heli.y - 30, "会議に乱入！", "#f4d03f", 20);
+  }
+
+  function gameOver(reason) {
+    if (gameState === 'GAMEOVER') return;
+    gameState = 'GAMEOVER';
+    stopBGM();
+    stopRotorSound();
+    playCrashSound();
+    triggerShake(25, 14);
+
+    gameoverReasonEl.textContent = reason;
+    resultScoreEl.textContent = `${score} 件`;
+
+    let rank = "称号：ただの不審ヘリ";
+    if (score >= 15) rank = "称号：伝説の空中議長";
+    else if (score >= 10) rank = "称号：村長たちの天敵";
+    else if (score >= 6) rank = "称号：暴風雨の議事進行役";
+    else if (score >= 3) rank = "称号：お騒がせパイロット";
+    resultRankEl.textContent = rank;
+
+    setTimeout(() => {
+      gameoverScreen.classList.remove('hidden');
+    }, 500);
+  }
+
+  // --- 入力イベント ---
+  function handlePressStart(e) {
+    if (e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    isPressing = true;
+    if (gameState === 'PLAYING') {
+      startRotorSound();
+    }
+  }
+
+  function handlePressEnd(e) {
+    if (e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    isPressing = false;
+    if (gameState === 'PLAYING') {
+      startRotorSound();
+    }
+  }
+
+  window.addEventListener('mousedown', handlePressStart);
+  window.addEventListener('mouseup', handlePressEnd);
+  window.addEventListener('touchstart', handlePressStart, { passive: false });
+  window.addEventListener('touchend', handlePressEnd, { passive: false });
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+
+  // --- 更新処理 ---
+  function update() {
+    frameCount++;
+
+    if (shakeTime > 0) {
+      shakeTime--;
+    }
+
+    if (gameState !== 'PLAYING') {
+      heli.rotorAngle += 0.3;
+      return;
+    }
+
+    // ヘリの物理演算
+    const gravity = 0.24;
+    const lift = -0.52;
+    if (isPressing) {
+      heli.vy += lift;
+      heli.windPower = Math.min(heli.windPower + 0.1, 1);
+    } else {
+      heli.vy += gravity;
+      heli.windPower = Math.max(heli.windPower - 0.05, 0.3);
+    }
+    heli.vy = Math.max(Math.min(heli.vy, 6.5), -6.5);
+    heli.y += heli.vy;
+    heli.rotorAngle += isPressing ? 0.9 : 0.45;
+
+    // 天井（欄間・梁）と床（畳）の当たり判定
+    const ceilingY = 65;
+    const floorY = H - 75;
+    if (heli.y - heli.h / 2 < ceilingY) {
+      heli.y = ceilingY + heli.h / 2;
+      heli.vy = 0;
+    }
+    if (heli.y + heli.h / 2 > floorY) {
+      gameOver("畳に墜落して会議終了！");
+      return;
+    }
+
+    // スクロール速度の微増
+    speed = 2.5 + Math.min(score * 0.15, 2.2);
+    tatamiOffset = (tatamiOffset + speed) % 80;
+
+    // 部屋の更新
+    for (let i = rooms.length - 1; i >= 0; i--) {
+      const r = rooms[i];
+      r.x -= speed;
+      r.fusumaX -= speed;
+
+      let allAgitated = true;
+
+      for (const m of r.mayors) {
+        m.x -= speed;
+        if (m.speechTimer > 0) m.speechTimer--;
+
+        // ヘリのダウンウォッシュ（風圧）判定
+        // ヘリの真下〜やや後ろに風が吹く
+        const dx = Math.abs(m.x - heli.x);
+        const dy = m.y - heli.y; // ヘリが村長より上にいる距離
+
+        // 風が届く範囲（高さが低いほど強い風圧）
+        const windReach = isPressing ? 340 : 210;
+        if (dx < 45 && dy > 20 && dy < windReach) {
+          if (m.papersLeft > 0 && frameCount % 8 === 0) {
+            m.papersLeft--;
+            playPaperSound();
+            spawnPaper(m.x, m.y - 15);
+            spawnPaper(m.x + 8, m.y - 15);
+
+            if (m.papersLeft === 0) {
+              m.agitated = true;
+              m.speechTimer = 90;
+              triggerShake(6, 4);
+              const shouts = ["わしの資料が！", "風が強いぞ！", "異議あり！", "なんじゃこの風！"];
+              addPopup(m.x, m.y - 65, shouts[Math.floor(Math.random() * shouts.length)], "#ff7675", 16);
+            }
+          }
+        }
+
+        if (!m.agitated) {
+          allAgitated = false;
+        } else {
+          m.armAngle = Math.sin(frameCount * 0.4) * 0.5;
+        }
+      }
+
+      // 全村長の資料が吹き飛んだら、襖が自動で開く！
+      if (allAgitated && !r.isOpen) {
+        r.isOpen = true;
+        playFusumaOpenSound();
+        triggerShake(14, 7);
+        addPopup(r.fusumaX - 20, H / 2 - 40, "「会議紛糾！襖開放！」", "#55efc4", 20);
+      }
+
+      if (r.isOpen && r.fusumaOpenProgress < 1) {
+        r.fusumaOpenProgress = Math.min(r.fusumaOpenProgress + 0.08, 1);
+      }
+
+      // 襖との衝突判定（開いていない場合）
+      const heliRight = heli.x + heli.w / 2 - 6;
+      const heliLeft = heli.x - heli.w / 2 + 6;
+      const fusumaLeft = r.fusumaX;
+      const fusumaRight = r.fusumaX + 32;
+
+      if (heliRight > fusumaLeft && heliLeft < fusumaRight) {
+        if (r.fusumaOpenProgress < 0.85) {
+          gameOver("閉まった襖に激突！村長たちの資料を吹き飛ばせ！");
+          return;
+        } else if (!r.passed) {
+          r.passed = true;
+          score++;
+          addPopup(heli.x + 20, heli.y - 40, `議案可決！ (+1)`, "#f4d03f", 22);
+        }
+      }
+
+      // 画面外に出た部屋を削除
+      if (r.x + r.width < -100) {
+        rooms.splice(i, 1);
+      }
+    }
+
+    // 新しい部屋を追加
+    const lastRoom = rooms[rooms.length - 1];
+    if (lastRoom && lastRoom.x + lastRoom.width < W + 200) {
+      rooms.push(createRoom(lastRoom.x + lastRoom.width));
+    }
+
+    // 舞い上がる資料の更新
+    for (let i = papers.length - 1; i >= 0; i--) {
+      const p = papers[i];
+      p.x += p.vx - speed * 0.5;
+      p.y += p.vy;
+      p.vy += 0.08; // ゆっくり落ちる
+      p.vx += Math.sin(frameCount * 0.1 + i) * 0.15;
+      p.rot += p.vRot;
+      p.life--;
+      if (p.life <= 0) papers.splice(i, 1);
+    }
+
+    // ポップアップの更新
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.y += pop.vy;
+      pop.life--;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+  }
+
+  // --- 描画処理 ---
+  function draw() {
+    ctx.save();
+    if (shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * shakeIntensity;
+      const dy = (Math.random() - 0.5) * shakeIntensity;
+      ctx.translate(dx, dy);
+    }
+
+    // 1. 和室の背景（砂壁風グラデーション）
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#3e3226');
+    bgGrad.addColorStop(0.2, '#6e5d46');
+    bgGrad.addColorStop(0.85, '#594a36');
+    bgGrad.addColorStop(1, '#2c2219');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 天井の梁（はり）と欄間
+    ctx.fillStyle = '#2c1e12';
+    ctx.fillRect(0, 0, W, 65);
+    ctx.fillStyle = '#4a321f';
+    ctx.fillRect(0, 55, W, 10);
+
+    // 3. 床の畳（たたみ）
+    const floorY = H - 75;
+    ctx.fillStyle = '#6b8e23';
+    ctx.fillRect(0, floorY, W, 75);
+    ctx.fillStyle = '#556b2f';
+    for (let tx = -tatamiOffset; tx < W; tx += 80) {
+      ctx.fillRect(tx, floorY, 4, 75);
+      // 畳の縁（へり）
+      ctx.fillStyle = '#1e272e';
+      ctx.fillRect(tx + 4, floorY, 6, 75);
+      ctx.fillStyle = '#556b2f';
+    }
+
+    // 4. 各和室の要素（議案の垂れ幕・村長会議・襖）
+    for (const r of rooms) {
+      // 柱
+      ctx.fillStyle = '#3d2817';
+      ctx.fillRect(r.x - 10, 65, 20, floorY - 65);
+
+      // 議案の掛け軸・横断幕
+      const bannerX = r.x + r.width / 2 - 110;
+      ctx.fillStyle = '#fdfefe';
+      ctx.fillRect(bannerX, 85, 220, 38);
+      ctx.strokeStyle = '#c0392b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bannerX, 85, 220, 38);
+
+      ctx.fillStyle = '#1a1a1a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`議題：${r.agenda}`, bannerX + 110, 109);
+
+      // 長机（会議テーブル）
+      const tableX = r.x + 45;
+      const tableW = r.width - 115;
+      ctx.fillStyle = '#5d3a1a';
+      ctx.fillRect(tableX, floorY - 38, tableW, 38);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(tableX - 4, floorY - 42, tableW + 8, 8);
+
+      // 村長たち
+      for (const m of r.mayors) {
+        drawMayor(m, floorY - 42);
+      }
+
+      // 襖（ふすま）
+      drawFusuma(r, 65, floorY);
+    }
+
+    // 5. ヘリのダウンウォッシュ（風圧エフェクト）
+    if (gameState === 'PLAYING') {
+      drawWindEffect();
+    }
+
+    // 6. 舞い上がる資料
+    for (const p of papers) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.strokeStyle = '#bdc3c7';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      // 文字線
+      ctx.fillStyle = '#7f8c8d';
+      ctx.fillRect(-4, -5, 8, 2);
+      ctx.fillRect(-4, 0, 8, 2);
+      ctx.fillRect(-4, 5, 5, 2);
+      ctx.restore();
+    }
+
+    // 7. ヘリコプター描画
+    drawHelicopter();
+
+    // 8. ポップアップテキスト
+    for (const pop of popups) {
+      const alpha = Math.min(1, pop.life / 20);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `bold ${pop.size}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 4;
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+
+    // 9. HUD（スコア・状況表示）
+    if (gameState === 'PLAYING') {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.roundRect(12, 12, 165, 42, 10);
+      ctx.fill();
+      ctx.fillStyle = '#f4d03f';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`可決議案: ${score} 件`, 24, 39);
+
+      // 次の襖のステータス表示
+      const nextRoom = rooms.find(r => r.fusumaX + 32 > heli.x - 20);
+      if (nextRoom) {
+        const remainPapers = nextRoom.mayors.reduce((acc, m) => acc + m.papersLeft, 0);
+        ctx.fillStyle = nextRoom.isOpen ? 'rgba(39, 174, 96, 0.85)' : 'rgba(192, 57, 43, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(W - 185, 12, 173, 42, 10);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        if (nextRoom.isOpen) {
+          ctx.fillText('🚪 襖：全開！通過せよ！', W - 98, 38);
+        } else {
+          ctx.fillText(`🚪 襖：閉鎖中 (残資料${remainPapers})`, W - 98, 38);
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawMayor(m, tableTopY) {
+    ctx.save();
+    ctx.translate(m.x, tableTopY);
+
+    // 立ち上がりアニメーション（資料が飛ぶと立ち上がって抗議する）
+    const standOffset = m.agitated ? -14 + Math.sin(frameCount * 0.5) * 3 : 0;
+
+    // 体（スーツ・着物風）
+    ctx.fillStyle = m.agitated ? '#c0392b' : '#2c3e50';
+    ctx.beginPath();
+    ctx.roundRect(-16, -28 + standOffset, 32, 30 - standOffset, 6);
+    ctx.fill();
+
+    // 腕（資料がなくなるとバンザイして抗議）
+    if (m.agitated) {
+      ctx.strokeStyle = '#c0392b';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-14, -20 + standOffset);
+      ctx.lineTo(-24, -38 + standOffset + Math.sin(frameCount * 0.6) * 5);
+      ctx.moveTo(14, -20 + standOffset);
+      ctx.lineTo(24, -38 + standOffset - Math.sin(frameCount * 0.6) * 5);
+      ctx.stroke();
+    }
+
+    // 頭
+    ctx.fillStyle = '#f5cba7';
+    ctx.beginPath();
+    ctx.arc(0, -40 + standOffset, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 白髪・ハゲ頭表現
+    ctx.fillStyle = '#ecf0f1';
+    ctx.beginPath();
+    ctx.arc(-11, -42 + standOffset, 4, 0, Math.PI * 2);
+    ctx.arc(11, -42 + standOffset, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 顔（怒り顔 or 真面目顔）
+    ctx.fillStyle = '#000';
+    if (m.agitated) {
+      // 怒り目＆叫び口
+      ctx.fillRect(-6, -43 + standOffset, 4, 3);
+      ctx.fillRect(2, -43 + standOffset, 4, 3);
+      ctx.fillStyle = '#e74c3c';
+      ctx.beginPath();
+      ctx.arc(0, -34 + standOffset, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(-5, -42 + standOffset, 3, 3);
+      ctx.fillRect(2, -42 + standOffset, 3, 3);
+      ctx.fillRect(-3, -35 + standOffset, 6, 2);
+    }
+
+    // 机の上の資料の束
+    if (m.papersLeft > 0) {
+      for (let p = 0; p < m.papersLeft; p++) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(-12 + p * 2, -4 - p * 3, 24, 3);
+        ctx.strokeStyle = '#7f8c8d';
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(-12 + p * 2, -4 - p * 3, 24, 3);
+      }
+    }
+
+    // 名札
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(-24, 6, 48, 14);
+    ctx.fillStyle = '#fff';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(m.name, 0, 16);
+
+    ctx.restore();
+  }
+
+  function drawFusuma(r, topY, bottomY) {
+    const h = bottomY - topY;
+    const x = r.fusumaX;
+    const w = 32;
+
+    // 鴨居（かもい）と敷居（しきい）の枠
+    ctx.fillStyle = '#1e130c';
+    ctx.fillRect(x - 4, topY, w + 8, h);
+
+    // 開き具合に応じて上下（または奥行き）にスライド収納される演出
+    const openHeight = h * (1 - r.fusumaOpenProgress);
+
+    if (openHeight > 2) {
+      // 襖の本体（和紙のクリーム色）
+      ctx.fillStyle = '#f5eedc';
+      ctx.fillRect(x, topY, w, openHeight);
+
+      // 黒塗りの縁（ふち）
+      ctx.strokeStyle = '#1a1a1a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x, topY, w, openHeight);
+
+      // 和風の松・雲模様のシルエット
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, topY, w, openHeight);
+      ctx.clip();
+
+      ctx.fillStyle = '#d4af37';
+      ctx.beginPath();
+      ctx.arc(x + w / 2, topY + h * 0.35, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#2e5a36';
+      ctx.beginPath();
+      ctx.moveTo(x, topY + h * 0.7);
+      ctx.lineTo(x + w, topY + h * 0.55);
+      ctx.lineTo(x + w, topY + h);
+      ctx.lineTo(x, topY + h);
+      ctx.fill();
+
+      // 引手（ひって：襖の取っ手）
+      ctx.fillStyle = '#2c3e50';
+      ctx.beginPath();
+      ctx.arc(x + 8, topY + h * 0.52, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 「閉鎖中」の札
+      ctx.fillStyle = '#c0392b';
+      ctx.fillRect(x + 4, topY + h * 0.15, w - 8, 60);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('議', x + w / 2, topY + h * 0.15 + 18);
+      ctx.fillText('事', x + w / 2, topY + h * 0.15 + 34);
+      ctx.fillText('中', x + w / 2, topY + h * 0.15 + 50);
+
+      ctx.restore();
+    }
+  }
+
+  function drawWindEffect() {
+    const windReach = isPressing ? 340 : 210;
+    const grad = ctx.createLinearGradient(heli.x, heli.y, heli.x, heli.y + windReach);
+    grad.addColorStop(0, isPressing ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.12)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(heli.x - 20, heli.y + 10);
+    ctx.lineTo(heli.x + 20, heli.y + 10);
+    ctx.lineTo(heli.x + 48, heli.y + windReach);
+    ctx.lineTo(heli.x - 48, heli.y + windReach);
+    ctx.closePath();
+    ctx.fill();
+
+    // 風のライン
+    ctx.strokeStyle = isPressing ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const offset = ((frameCount * (isPressing ? 12 : 7) + i * 70) % windReach);
+      const lineY = heli.y + 15 + offset;
+      const spread = (offset / windReach) * 30;
+      ctx.beginPath();
+      ctx.moveTo(heli.x - 15 - spread, lineY);
+      ctx.lineTo(heli.x + 15 + spread, lineY);
+      ctx.stroke();
+    }
+  }
+
+  function drawHelicopter() {
+    ctx.save();
+    ctx.translate(heli.x, heli.y);
+    // 速度に応じた前傾姿勢
+    const tilt = heli.vy * 0.04 + 0.08;
+    ctx.rotate(tilt);
+
+    // テールブーム
+    ctx.fillStyle = '#e74c3c';
+    ctx.fillRect(-38, -5, 25, 8);
+
+    // テールローター
+    ctx.save();
+    ctx.translate(-38, -1);
+    ctx.rotate(heli.rotorAngle * 1.5);
+    ctx.fillStyle = '#ecf0f1';
+    ctx.fillRect(-2, -10, 4, 20);
+    ctx.restore();
+
+    // スキッド（着陸脚）
+    ctx.strokeStyle = '#bdc3c7';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-12, 12);
+    ctx.lineTo(-15, 19);
+    ctx.moveTo(12, 12);
+    ctx.lineTo(15, 19);
+    ctx.moveTo(-22, 19);
+    ctx.lineTo(24, 19);
+    ctx.stroke();
+
+    // ボディ
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f4d03f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // コックピット窓
+    ctx.fillStyle = '#85c1e9';
+    ctx.beginPath();
+    ctx.arc(8, -2, 10, -Math.PI * 0.5, Math.PI * 0.4);
+    ctx.fill();
+
+    // メインローター軸
+    ctx.fillStyle = '#7f8c8d';
+    ctx.fillRect(-2, -19, 4, 6);
+
+    // メインローター（回転表現）
+    const bladeW = Math.abs(Math.cos(heli.rotorAngle)) * 46 + 6;
+    ctx.fillStyle = isPressing ? '#f4d03f' : '#ecf0f1';
+    ctx.fillRect(-bladeW, -21, bladeW * 2, 3);
+
+    ctx.restore();
+  }
+
+  // メインループ
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+})();
+</script>
+</body>
+</html>
