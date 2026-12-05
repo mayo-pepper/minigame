@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>能天気石盤の吹き出し口</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #1a1c2c;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100vh;
+    background: linear-gradient(180deg, #4facfe 0%, #00f2fe 70%, #e0f7fa 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.5);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 14px 16px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .score-box {
+    background: rgba(255, 255, 255, 0.9);
+    border: 3px solid #2d3436;
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-weight: 900;
+    font-size: 18px;
+    color: #2d3436;
+    box-shadow: 0 3px 0 #2d3436;
+  }
+  .fever-wrap {
+    width: 100%;
+    height: 16px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 2px solid #fff;
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  #fever-bar {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #ff9a9e, #fecfef, #f6d365, #fda085);
+    transition: width 0.1s;
+  }
+  #fever-label {
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 1px 1px 0 #000;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 28, 44, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    color: #fff;
+    z-index: 10;
+  }
+  #overlay h1 {
+    font-size: 28px;
+    line-height: 1.3;
+    margin: 0 0 12px;
+    color: #ffeaa7;
+    text-shadow: 0 4px 0 #d63031;
+  }
+  .rule-card {
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    width: 100%;
+  }
+  .rule-card b {
+    color: #55efc4;
+  }
+  #start-btn {
+    background: #ff7675;
+    color: #fff;
+    border: 4px solid #fff;
+    border-radius: 50px;
+    padding: 14px 42px;
+    font-size: 22px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #d63031;
+    transition: transform 0.1s;
+  }
+  #start-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #d63031;
+  }
+  #result-score {
+    font-size: 36px;
+    font-weight: 900;
+    color: #55efc4;
+    margin: 8px 0 16px;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="ui-layer">
+    <div class="top-bar">
+      <div class="score-box">SCORE: <span id="score-val">0</span></div>
+      <div class="score-box">石盤: <span id="tablet-val">0</span>枚</div>
+    </div>
+    <div class="fever-wrap">
+      <div id="fever-bar"></div>
+      <div id="fever-label">能天気ゲージ（満タンでお気楽無敵！）</div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1>能天気石盤の<br>吹き出し口</h1>
+    <div id="result-score">SCORE: 0</div>
+    <div class="rule-card">
+      <div>💨 <b>吹き出し口（タップ／長押し）</b><br>指の位置から強風が噴射！風に当てて浮かそう。</div>
+      <div style="margin-top:6px;">😊 <b>能天気くん（主人公）</b><br>危機感ゼロでトゲに向かって勝手に漂う！風で吹き飛ばして守ろう。</div>
+      <div style="margin-top:6px;">🪨 <b>古代の石盤（降ってくる岩）</b><br>下から風を当てて<b>100%裏返す</b>と神効果が発動＆高得点！</div>
+    </div>
+    <button id="start-btn">スタート！</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const scoreVal = document.getElementById('score-val');
+  const tabletVal = document.getElementById('tablet-val');
+  const feverBar = document.getElementById('fever-bar');
+  const resultScore = document.getElementById('result-score');
+
+  let W, H;
+  function resize() {
+    W = canvas.width = container.clientWidth;
+    H = canvas.height = container.clientHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Web Audio API サウンドエンジン ---
+  let audioCtx = null;
+  let bgmTimer = null;
+  let step = 0;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playWindSound() {
+    if (!audioCtx) return;
+    const bufferSize = audioCtx.sampleRate * 0.08;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 600 + Math.random() * 300;
+    filter.Q.value = 2.5;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+  }
+
+  function startBGM() {
+    stopBGM();
+    // のんきなスキップ調メロディ
+    const melody = [
+      523.25, 0, 659.25, 783.99, 659.25, 0, 523.25, 587.33,
+      659.25, 0, 783.99, 880.00, 783.99, 659.25, 587.33, 0
+    ];
+    const bass = [
+      261.63, 0, 196.00, 0, 261.63, 0, 196.00, 0,
+      220.00, 0, 174.61, 0, 196.00, 0, 246.94, 0
+    ];
+    step = 0;
+    bgmTimer = setInterval(() => {
+      if (!gameRunning) return;
+      const rate = isFever ? 1.35 : 1.0;
+      const m = melody[step % melody.length];
+      const b = bass[step % bass.length];
+      if (m > 0) playTone(m * (isFever ? 1.12 : 1), 'triangle', 0.14 / rate, 0.06);
+      if (b > 0) playTone(b, 'sine', 0.18 / rate, 0.08);
+      step++;
+    }, 170);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) clearInterval(bgmTimer);
+  }
+
+  // --- ゲーム状態 ---
+  let gameRunning = false;
+  let score = 0;
+  let tabletsFlipped = 0;
+  let feverGauge = 0;
+  let isFever = false;
+  let feverTimer = 0;
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+  let frameCount = 0;
+
+  // 吹き出し口（タッチ操作）
+  const vent = {
+    active: false,
+    x: 0,
+    y: 0,
+    angle: -Math.PI / 2,
+    power: 1
+  };
+
+  // 能天気くん（主人公）
+  const hero = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    radius: 26,
+    wanderTimer: 0,
+    targetAngle: 0,
+    quote: 'ふぁ〜あ♪',
+    quoteTimer: 0,
+    spin: 0
+  };
+
+  const quotes = [
+    'いい天気〜♪', 'お昼寝しよ〜', 'なんとかなるさ〜',
+    'ぽかぽか〜♪', 'ふにゃ〜ん', 'わーい浮いてる〜',
+    'おやつまだ〜？', 'らんらんら〜ん'
+  ];
+
+  // 配列
+  let particles = [];
+  let tablets = [];
+  let spikes = [];
+  let floatingTexts = [];
+
+  const TABLET_TYPES = [
+    { rune: '雷', name: 'トゲ全消去！', color: '#ffeaa7', effect: 'clear_spikes' },
+    { rune: '楽', name: '能天気MAX！', color: '#ff7675', effect: 'max_fever' },
+    { rune: '宝', name: 'ボーナス+500！', color: '#55efc4', effect: 'bonus' },
+    { rune: '風', name: '超爆風モード！', color: '#74b9ff', effect: 'super_wind' }
+  ];
+
+  let superWindTimer = 0;
+
+  function triggerShake(duration, intensity) {
+    shakeTime = duration;
+    shakeIntensity = intensity;
+  }
+
+  function addFloatingText(x, y, text, color = '#fff', size = 20) {
+    floatingTexts.push({ x, y, text, color, size, life: 55, maxLife: 55 });
+  }
+
+  function spawnWindParticles(x, y) {
+    const count = superWindTimer > 0 ? 5 : 3;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: x + (Math.random() - 0.5) * 44,
+        y: y,
+        vx: (Math.random() - 0.5) * 2.5,
+        vy: -8 - Math.random() * 6,
+        size: 3 + Math.random() * 5,
+        life: 24 + Math.random() * 10,
+        color: superWindTimer > 0 ? 'rgba(116, 185, 255, 0.85)' : 'rgba(255, 255, 255, 0.8)'
+      });
+    }
+  }
+
+  function spawnExplosion(x, y, color, count = 16) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 / count) * i + Math.random() * 0.3;
+      const spd = 2 + Math.random() * 5;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 5 + Math.random() * 5,
+        life: 30,
+        color
+      });
+    }
+  }
+
+  function resetGame() {
+    score = 0;
+    tabletsFlipped = 0;
+    feverGauge = 0;
+    isFever = false;
+    feverTimer = 0;
+    superWindTimer = 0;
+    frameCount = 0;
+
+    hero.x = W / 2;
+    hero.y = H * 0.45;
+    hero.vx = 0;
+    hero.vy = 0;
+    hero.quote = 'ふぁ〜あ♪';
+    hero.quoteTimer = 120;
+
+    particles = [];
+    tablets = [];
+    spikes = [];
+    floatingTexts = [];
+    updateUI();
+  }
+
+  function updateUI() {
+    scoreVal.textContent = Math.floor(score);
+    tabletVal.textContent = tabletsFlipped;
+    feverBar.style.width = `${Math.min(100, feverGauge)}%`;
+  }
+
+  function spawnTablet() {
+    const tType = TABLET_TYPES[Math.floor(Math.random() * TABLET_TYPES.length)];
+    tablets.push({
+      x: 55 + Math.random() * (W - 110),
+      y: -50,
+      w: 76,
+      h: 48,
+      vy: 1.4 + Math.min(1.8, score / 4000),
+      flipProgress: 0, // 0〜100で裏返り完了
+      flipped: false,
+      rotation: 0,
+      type: tType
+    });
+  }
+
+  function spawnSpike() {
+    const side = Math.random();
+    let x, y, vx, vy;
+    if (side < 0.7) {
+      // 上から落下するトゲ鉄球
+      x = 30 + Math.random() * (W - 60);
+      y = -30;
+      vx = (Math.random() - 0.5) * 1.2;
+      vy = 2.0 + Math.min(2.2, score / 3500);
+    } else {
+      // 横から漂うトゲ雲
+      const fromLeft = Math.random() < 0.5;
+      x = fromLeft ? -25 : W + 25;
+      y = 90 + Math.random() * (H * 0.55);
+      vx = (fromLeft ? 1 : -1) * (1.5 + Math.random() * 1.2);
+      vy = (Math.random() - 0.5) * 0.5;
+    }
+    spikes.push({ x, y, vx, vy, radius: 18, angle: 0 });
+  }
+
+  function activateTabletEffect(t) {
+    tabletsFlipped++;
+    playTone(523.25, 'sine', 0.1, 0.15);
+    setTimeout(() => playTone(659.25, 'sine', 0.1, 0.15), 60);
+    setTimeout(() => playTone(1046.5, 'triangle', 0.25, 0.18), 120);
+
+    triggerShake(10, 6);
+    spawnExplosion(t.x, t.y, t.type.color, 20);
+    score += 300;
+    addFloatingText(t.x, t.y - 20, `石盤解読【${t.type.rune}】${t.type.name}`, t.type.color, 18);
+
+    if (t.type.effect === 'clear_spikes') {
+      spikes.forEach(s => spawnExplosion(s.x, s.y, '#ff7675', 8));
+      score += spikes.length * 100;
+      spikes = [];
+    } else if (t.type.effect === 'max_fever') {
+      feverGauge = 100;
+    } else if (t.type.effect === 'bonus') {
+      score += 500;
+    } else if (t.type.effect === 'super_wind') {
+      superWindTimer = 360; // 6秒間
+    }
+  }
+
+  function gameOver(reason) {
+    gameRunning = false;
+    stopBGM();
+    playTone(220, 'sawtooth', 0.4, 0.2, 55);
+    triggerShake(20, 12);
+    spawnExplosion(hero.x, hero.y, '#ff7675', 28);
+
+    resultScore.style.display = 'block';
+    resultScore.innerHTML = `SCORE: ${Math.floor(score)}<br><span style="font-size:15px;color:#ffeaa7;">${reason}</span>`;
+    startBtn.textContent = 'もう一回吹く！';
+    overlay.style.display = 'flex';
+  }
+
+  // --- メインループ ---
+  function update() {
+    if (!gameRunning) return;
+    frameCount++;
+    score += 0.25;
+
+    if (superWindTimer > 0) superWindTimer--;
+
+    // スポーン管理
+    if (frameCount % 150 === 0) spawnTablet();
+    const spikeInterval = Math.max(55, 115 - Math.floor(score / 120));
+    if (frameCount % spikeInterval === 0) spawnSpike();
+
+    // 能天気ゲージ & フィーバー管理
+    if (!isFever) {
+      feverGauge += 0.08;
+      if (feverGauge >= 100) {
+        isFever = true;
+        feverTimer = 360; // 6秒無敵
+        hero.quote = 'お気楽無敵モード〜！！';
+        hero.quoteTimer = 180;
+        triggerShake(12, 7);
+        playTone(440, 'square', 0.4, 0.15, 880);
+        addFloatingText(hero.x, hero.y - 40, '★ 能天気フィーバー突入！ ★', '#ffeaa7', 22);
+      }
+    } else {
+      feverTimer--;
+      feverGauge = (feverTimer / 360) * 100;
+      hero.spin += 0.18;
+      if (feverTimer <= 0) {
+        isFever = false;
+        hero.spin = 0;
+        hero.quote = 'ふぅ〜楽しかった〜♪';
+        hero.quoteTimer = 120;
+      }
+    }
+
+    // 吹き出し口（風）の処理
+    if (vent.active) {
+      if (frameCount % 4 === 0) playWindSound();
+      spawnWindParticles(vent.x, vent.y);
+
+      const windRadius = superWindTimer > 0 ? 115 : 85;
+      const windHeight = superWindTimer > 0 ? 340 : 260;
+      const windForce = superWindTimer > 0 ? 0.95 : 0.65;
+
+      // 主人公への風の影響
+      const dxH = hero.x - vent.x;
+      const dyH = vent.y - hero.y;
+      if (Math.abs(dxH) < windRadius && dyH > -20 && dyH < windHeight) {
+        const factor = 1 - (dyH / windHeight) * 0.5;
+        hero.vy -= windForce * factor;
+        hero.vx += (dxH * 0.025);
+        feverGauge = Math.min(100, feverGauge + 0.15);
+      }
+
+      // 石盤への風の影響（下から吹いて裏返す！）
+      tablets.forEach(t => {
+        if (t.flipped) return;
+        const dxT = t.x - vent.x;
+        const dyT = vent.y - t.y;
+        if (Math.abs(dxT) < windRadius + 20 && dyT > 0 && dyT < windHeight) {
+          t.vy = Math.max(-1.5, t.vy - 0.25);
+          t.flipProgress += superWindTimer > 0 ? 3.8 : 2.3;
+          if (frameCount % 6 === 0) {
+            playTone(300 + t.flipProgress * 4, 'sine', 0.05, 0.05);
+          }
+          if (t.flipProgress >= 100) {
+            t.flipped = true;
+            activateTabletEffect(t);
+          }
+        }
+      });
+
+      // トゲも少し押し戻せる
+      spikes.forEach(s => {
+        const dxS = s.x - vent.x;
+        const dyS = vent.y - s.y;
+        if (Math.abs(dxS) < windRadius && dyS > 0 && dyS < windHeight * 0.8) {
+          s.vy -= 0.18;
+          s.vx += dxS * 0.015;
+        }
+      });
+    }
+
+    // --- 能天気くんのAI（危機感ゼロで勝手にフラフラする） ---
+    hero.wanderTimer--;
+    if (hero.wanderTimer <= 0) {
+      hero.wanderTimer = 45 + Math.random() * 50;
+      // わざと近くのトゲや画面端のほうへフラフラ寄っていく能天気さ
+      if (spikes.length > 0 && Math.random() < 0.65) {
+        const targetSpike = spikes[Math.floor(Math.random() * spikes.length)];
+        hero.targetAngle = Math.atan2(targetSpike.y - hero.y, targetSpike.x - hero.x);
+      } else {
+        hero.targetAngle = Math.random() * Math.PI * 2;
+      }
+      if (Math.random() < 0.45 && !isFever) {
+        hero.quote = quotes[Math.floor(Math.random() * quotes.length)];
+        hero.quoteTimer = 110;
+      }
+    }
+
+    // 勝手なふらつき推進力
+    hero.vx += Math.cos(hero.targetAngle) * 0.11;
+    hero.vy += Math.sin(hero.targetAngle) * 0.06;
+
+    // ゆるやかな重力と空気抵抗
+    hero.vy += 0.16;
+    hero.vx *= 0.96;
+    hero.vy *= 0.96;
+
+    hero.x += hero.vx;
+    hero.y += hero.vy;
+
+    // 左右壁バウンド
+    if (hero.x < hero.radius) {
+      hero.x = hero.radius;
+      hero.vx = Math.abs(hero.vx) * 0.8 + 1.5;
+    } else if (hero.x > W - hero.radius) {
+      hero.x = W - hero.radius;
+      hero.vx = -Math.abs(hero.vx) * 0.8 - 1.5;
+    }
+
+    // 天井バウンド
+    if (hero.y < hero.radius + 45) {
+      hero.y = hero.radius + 45;
+      hero.vy = Math.abs(hero.vy) * 0.5 + 1;
+    }
+
+    // 地面のトゲ床に落ちたらゲームオーバー
+    if (hero.y > H - 28 - hero.radius) {
+      if (isFever) {
+        hero.y = H - 28 - hero.radius;
+        hero.vy = -9;
+        playTone(523, 'sine', 0.15, 0.15);
+      } else {
+        gameOver('能天気すぎて地面のトゲに落ちた！');
+        return;
+      }
+    }
+
+    if (hero.quoteTimer > 0) hero.quoteTimer--;
+
+    // 石盤の更新
+    for (let i = tablets.length - 1; i >= 0; i--) {
+      const t = tablets[i];
+      if (!t.flipped) {
+        t.vy += 0.03; // 重力
+        t.y += t.vy;
+        t.flipProgress = Math.max(0, t.flipProgress - 0.35);
+      } else {
+        t.y -= 5;
+        t.rotation += 0.25;
+      }
+
+      // 主人公が未解読の石盤に押し潰された場合
+      if (!t.flipped &&
+          Math.abs(hero.x - t.x) < (t.w / 2 + hero.radius - 6) &&
+          Math.abs(hero.y - t.y) < (t.h / 2 + hero.radius - 6)) {
+        if (isFever) {
+          t.flipped = true;
+          activateTabletEffect(t);
+        } else {
+          hero.vy += 2.5; // 重みで押し下げられる
+        }
+      }
+
+      if (t.y > H + 60 || t.y < -120) {
+        tablets.splice(i, 1);
+      }
+    }
+
+    // トゲの更新
+    for (let i = spikes.length - 1; i >= 0; i--) {
+      const s = spikes[i];
+      s.x += s.vx;
+      s.y += s.vy;
+      s.angle += 0.08;
+
+      const dist = Math.hypot(hero.x - s.x, hero.y - s.y);
+      if (dist < hero.radius + s.radius - 4) {
+        if (isFever) {
+          // フィーバー中は体当たりで粉砕！
+          spawnExplosion(s.x, s.y, '#ffeaa7', 14);
+          playTone(784, 'square', 0.12, 0.15);
+          triggerShake(6, 4);
+          score += 200;
+          addFloatingText(s.x, s.y, '粉砕 +200!', '#ffeaa7', 18);
+          spikes.splice(i, 1);
+          continue;
+        } else {
+          gameOver('笑顔のままトゲに突っ込んだ！');
+          return;
+        }
+      }
+
+      if (s.y > H + 50 || s.x < -60 || s.x > W + 60) {
+        spikes.splice(i, 1);
+      }
+    }
+
+    // パーティクル更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // フローティングテキスト更新
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 1.1;
+      ft.life--;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    if (shakeTime > 0) shakeTime--;
+    updateUI();
+  }
+
+  // --- 描画処理 ---
+  function draw() {
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeIntensity;
+      const sy = (Math.random() - 0.5) * shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
+    ctx.clearRect(0, 0, W, H);
+
+    // 背景ののどかな雲
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (let i = 0; i < 4; i++) {
+      const cx = ((frameCount * 0.3 + i * 140) % (W + 120)) - 60;
+      const cy = 110 + i * 115;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+      ctx.arc(cx + 26, cy - 8, 26, 0, Math.PI * 2);
+      ctx.arc(cx + 50, cy + 2, 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 地面のトゲゾーン（落ちたらアウト）
+    ctx.fillStyle = '#2d3436';
+    ctx.fillRect(0, H - 24, W, 24);
+    ctx.fillStyle = '#ff7675';
+    const spikeW = 20;
+    for (let x = 0; x < W; x += spikeW) {
+      ctx.beginPath();
+      ctx.moveTo(x, H - 24);
+      ctx.lineTo(x + spikeW / 2, H - 40);
+      ctx.lineTo(x + spikeW, H - 24);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 吹き出し口（ノズル）の描画
+    if (vent.active) {
+      const windRadius = superWindTimer > 0 ? 115 : 85;
+      const windHeight = superWindTimer > 0 ? 340 : 260;
+
+      // 風のエリアガイド
+      const grad = ctx.createLinearGradient(vent.x, vent.y, vent.x, vent.y - windHeight);
+      grad.addColorStop(0, superWindTimer > 0 ? 'rgba(116, 185, 255, 0.45)' : 'rgba(255, 255, 255, 0.4)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(vent.x - 24, vent.y);
+      ctx.lineTo(vent.x - windRadius, vent.y - windHeight);
+      ctx.lineTo(vent.x + windRadius, vent.y - windHeight);
+      ctx.lineTo(vent.x + 24, vent.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 吹き出し口本体（エアコンや通気口風のルーバーデザイン）
+      ctx.save();
+      ctx.translate(vent.x, vent.y);
+      ctx.fillStyle = '#dfe6e9';
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-28, -10, 56, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // ルーバーの羽根
+      ctx.strokeStyle = '#636e72';
+      ctx.lineWidth = 2;
+      for (let lx = -18; lx <= 18; lx += 9) {
+        ctx.beginPath();
+        ctx.moveTo(lx, -5);
+        ctx.lineTo(lx, 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 石盤の描画
+    tablets.forEach(t => {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      // 裏返り演出（Y軸スケール変化）
+      const scaleY = t.flipped ? 1 : Math.cos((t.flipProgress / 100) * Math.PI);
+      ctx.rotate(t.rotation);
+      ctx.scale(1, Math.max(0.25, Math.abs(scaleY)));
+
+      ctx.fillStyle = t.flipped ? t.type.color : '#636e72';
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-t.w / 2, -t.h / 2, t.w, t.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 石盤の模様・文字
+      ctx.fillStyle = t.flipped ? '#2d3436' : '#dfe6e9';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(t.flipped ? t.type.rune : `石盤 ${Math.floor(t.flipProgress)}%`, 0, 0);
+      ctx.restore();
+    });
+
+    // トゲの描画
+    spikes.forEach(s => {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.fillStyle = '#d63031';
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 2.5;
+      const spikesCount = 8;
+      ctx.beginPath();
+      for (let i = 0; i < spikesCount * 2; i++) {
+        const r = i % 2 === 0 ? s.radius + 6 : s.radius - 4;
+        const a = (Math.PI / spikesCount) * i;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 能天気くん（主人公）の描画
+    ctx.save();
+    ctx.translate(hero.x, hero.y);
+    ctx.rotate(hero.spin);
+
+    // フィーバーオーラ
+    if (isFever) {
+      ctx.fillStyle = `hsla(${(frameCount * 10) % 360}, 90%, 65%, 0.45)`;
+      ctx.beginPath();
+      ctx.arc(0, 0, hero.radius + 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 胴体（ふわふわ風船ボディ）
+    ctx.fillStyle = isFever ? '#ffeaa7' : '#fdcb6e';
+    ctx.strokeStyle = '#2d3436';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, hero.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 頭上のプロペラ（飾り）
+    ctx.strokeStyle = '#2d3436';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -hero.radius);
+    ctx.lineTo(0, -hero.radius - 8);
+    ctx.stroke();
+    ctx.fillStyle = '#00b894';
+    const propW = Math.sin(frameCount * 0.4) * 18;
+    ctx.fillRect(-propW, -hero.radius - 11, propW * 2, 5);
+
+    // 究極の能天気スマイル顔
+    ctx.strokeStyle = '#2d3436';
+    ctx.lineWidth = 3;
+    // にっこり目（^ ^）
+    ctx.beginPath();
+    ctx.arc(-9, -4, 5, Math.PI, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(9, -4, 5, Math.PI, 0);
+    ctx.stroke();
+
+    // ほっぺ
+    ctx.fillStyle = '#ff7675';
+    ctx.beginPath();
+    ctx.arc(-14, 3, 4, 0, Math.PI * 2);
+    ctx.arc(14, 3, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // よだれ付きのんき口
+    ctx.fillStyle = '#d63031';
+    ctx.beginPath();
+    ctx.arc(0, 6, 7, 0, Math.PI);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // 能天気セリフ吹き出し
+    if (hero.quoteTimer > 0 && gameRunning) {
+      ctx.save();
+      ctx.font = 'bold 12px sans-serif';
+      const tw = ctx.measureText(hero.quote).width + 16;
+      const bx = Math.min(W - tw - 8, Math.max(8, hero.x - tw / 2));
+      const by = Math.max(55, hero.y - hero.radius - 36);
+
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 24, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#2d3436';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hero.quote, bx + tw / 2, by + 12);
+      ctx.restore();
+    }
+
+    // パーティクル描画
+    particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // フローティングテキスト描画
+    floatingTexts.forEach(ft => {
+      ctx.save();
+      ctx.globalAlpha = ft.life / ft.maxLife;
+      ctx.font = `900 ${ft.size}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // --- タッチ＆マウス操作 ---
+  function updatePointer(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    vent.x = clientX - rect.left;
+    vent.y = clientY - rect.top;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!gameRunning) return;
+    vent.active = true;
+    updatePointer(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!vent.active) return;
+    updatePointer(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointerup', () => {
+    vent.active = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    initAudio();
+    overlay.style.display = 'none';
+    resetGame();
+    gameRunning = true;
+    startBGM();
+  });
+
+  loop();
+})();
+</script>
+</body>
+</html>
