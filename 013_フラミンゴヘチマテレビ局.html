@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>生放送！フラミンゴ・ヘチマ・バランス</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #11131a;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      color: #ffffff;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+      background: #1a1d29;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* UI Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(15, 18, 28, 0.85);
+      backdrop-filter: blur(4px);
+      z-index: 20;
+      transition: opacity 0.25s ease;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Title Screen */
+    .on-air-badge {
+      background: #ff2a55;
+      color: #fff;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: 2px;
+      padding: 4px 14px;
+      border-radius: 6px;
+      box-shadow: 0 0 15px rgba(255, 42, 85, 0.8);
+      margin-bottom: 12px;
+      animation: pulseBadge 1.2s infinite alternate;
+    }
+
+    @keyframes pulseBadge {
+      0% { opacity: 0.75; transform: scale(0.98); }
+      100% { opacity: 1; transform: scale(1.03); }
+    }
+
+    .game-title {
+      font-size: 28px;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1.25;
+      margin-bottom: 6px;
+      background: linear-gradient(180deg, #ffffff 0%, #ffd166 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 0 #b8336a);
+    }
+
+    .game-subtitle {
+      font-size: 12px;
+      color: #a0aec0;
+      letter-spacing: 1px;
+      margin-bottom: 18px;
+      font-weight: 700;
+    }
+
+    .rule-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 14px 16px;
+      width: 100%;
+      max-width: 360px;
+      margin-bottom: 22px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .rule-item:last-child {
+      margin-bottom: 0;
+    }
+    .rule-icon {
+      font-size: 20px;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+    .rule-text strong {
+      color: #ffd166;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ff2a55 0%, #ff6b35 100%);
+      color: #fff;
+      border: none;
+      border-radius: 50px;
+      padding: 16px 40px;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      box-shadow: 0 6px 20px rgba(255, 42, 85, 0.5), inset 0 2px 2px rgba(255, 255, 255, 0.4);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.95);
+    }
+
+    /* Top HUD Controls */
+    #sound-btn {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      right: 12px;
+      z-index: 30;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Bottom Touch Controls (During Gameplay) */
+    #touch-controls {
+      position: absolute;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 0;
+      right: 0;
+      height: 86px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .ctrl-btn {
+      pointer-events: auto;
+      height: 74px;
+      border-radius: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #fff;
+      transition: transform 0.06s, background 0.1s;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    .ctrl-left, .ctrl-right {
+      flex: 1;
+      background: rgba(255, 112, 166, 0.28);
+      backdrop-filter: blur(4px);
+    }
+
+    .ctrl-left.active, .ctrl-right.active {
+      background: rgba(255, 112, 166, 0.75);
+      transform: scale(0.95);
+      border-color: #fff;
+    }
+
+    .ctrl-squeeze {
+      flex: 1.3;
+      background: linear-gradient(180deg, rgba(46, 196, 182, 0.85) 0%, rgba(17, 138, 178, 0.9) 100%);
+      border-color: #80ffdb;
+    }
+
+    .ctrl-squeeze.ready {
+      animation: squeezePulse 0.7s infinite alternate;
+      box-shadow: 0 0 18px rgba(128, 255, 219, 0.8);
+    }
+
+    .ctrl-squeeze:active {
+      transform: scale(0.92);
+    }
+
+    @keyframes squeezePulse {
+      0% { transform: scale(1); }
+      100% { transform: scale(1.05); }
+    }
+
+    .ctrl-main-label {
+      font-size: 16px;
+      line-height: 1.1;
+    }
+    .ctrl-sub-label {
+      font-size: 10px;
+      opacity: 0.85;
+      margin-top: 3px;
+    }
+
+    /* Result Card (Broadcast Accident) */
+    .result-box {
+      background: rgba(18, 20, 30, 0.92);
+      border: 2px solid #ff2a55;
+      border-radius: 16px;
+      padding: 18px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    }
+
+    .accident-header {
+      background: #ff2a55;
+      color: #fff;
+      font-weight: 900;
+      font-size: 15px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      display: inline-block;
+      margin-bottom: 10px;
+    }
+
+    .result-rating {
+      font-size: 42px;
+      font-weight: 900;
+      color: #ffd166;
+      line-height: 1.1;
+      margin: 4px 0;
+      text-shadow: 0 2px 10px rgba(255, 209, 102, 0.4);
+    }
+
+    .result-detail {
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 12px;
+      font-size: 13px;
+      text-align: left;
+      line-height: 1.5;
+    }
+
+    .result-detail div {
+      margin-bottom: 4px;
+    }
+    .result-detail span {
+      color: #80ffdb;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Sound Toggle -->
+  <button id="sound-btn" aria-label="サウンド切替">🔊</button>
+
+  <!-- Title Overlay -->
+  <div id="title-screen" class="overlay">
+    <div class="on-air-badge">● ON AIR 生放送中</div>
+    <h1 class="game-title">生放送！フラミンゴ・<br>ヘチマ・バランス</h1>
+    <div class="game-subtitle">FLAMINGO LOOFAH SHOW</div>
+
+    <div class="rule-card">
+      <div class="rule-item">
+        <div class="rule-icon">🦩</div>
+        <div class="rule-text"><strong>片足バランス：</strong>画面の【左右】を長押しして、倒れやすいフラミンゴの重心を支えろ！</div>
+      </div>
+      <div class="rule-item">
+        <div class="rule-icon">🧽</div>
+        <div class="rule-text"><strong>ヘチマ吸水＆絞り：</strong>頭上のヘチマが水を吸うと激重に！中央の<strong>【ヘチマ絞り】</strong>で水鉄砲を発射し、ADや機材を撃退＆軽量化！</div>
+      </div>
+      <div class="rule-item">
+        <div class="rule-icon">📺</div>
+        <div class="rule-text"><strong>視聴率を稼げ：</strong>ディレクターのカンペ指示やギリギリ回避で視聴率UP！転倒すると<strong>即・放送事故</strong>！</div>
+      </div>
+    </div>
+
+    <button id="start-btn" class="btn-primary">本番スタート！</button>
+  </div>
+
+  <!-- Game Over (Broadcast Accident) Overlay -->
+  <div id="gameover-screen" class="overlay hidden">
+    <div class="result-box">
+      <div class="accident-header">⚠️ 放送事故発生 ⚠️</div>
+      <div style="font-size: 13px; color: #cbd5e1;">最高視聴率</div>
+      <div id="res-rating" class="result-rating">18.4%</div>
+      <div id="res-buzz" style="font-size: 14px; font-weight: 800; color: #ff70a6;">トレンド1位「#ヘチマ神回」</div>
+
+      <div class="result-detail">
+        <div>🎬 放送時間：<span id="res-time">32.4秒</span></div>
+        <div>💦 撃退した機材・AD：<span id="res-kills">5体</span></div>
+        <div>💥 事故原因：<span id="res-cause">水を含んだヘチマの重みに耐えきれず転倒</span></div>
+      </div>
+    </div>
+    <button id="retry-btn" class="btn-primary">もう一本撮る！（リトライ）</button>
+  </div>
+
+  <!-- On-screen Touch Buttons -->
+  <div id="touch-controls" class="hidden">
+    <div id="btn-left" class="ctrl-btn ctrl-left">
+      <span class="ctrl-main-label">◀ 左へ傾く</span>
+      <span class="ctrl-sub-label">左画面ホールド</span>
+    </div>
+    <div id="btn-squeeze" class="ctrl-btn ctrl-squeeze">
+      <span class="ctrl-main-label">💦 ヘチマ絞り</span>
+      <span id="squeeze-gauge-text" class="ctrl-sub-label">水分 0%</span>
+    </div>
+    <div id="btn-right" class="ctrl-btn ctrl-right">
+      <span class="ctrl-main-label">右へ傾く ▶</span>
+      <span class="ctrl-sub-label">右画面ホールド</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * Web Audio API サウンドエンジン (完全自作BGM & 効果音 & 放送事故ピー音)
+ * ============================================================================
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.isMuted = false;
+    this.bgmTimer = null;
+    this.isPlayingBgm = false;
+    this.step = 0;
+    this.tempo = 135; // BPM
+    this.testToneOsc = null;
+    this.noiseNode = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.isMuted = !this.isMuted;
+    if (this.isMuted) {
+      this.stopAccidentTone();
+    }
+    return this.isMuted;
+  }
+
+  // テレビバラエティ風アップテンポシンセBGM
+  startBgm() {
+    this.init();
+    this.stopAccidentTone();
+    if (this.isPlayingBgm) return;
+    this.isPlayingBgm = true;
+    this.step = 0;
+
+    // 明るいペンタトニック＆ファンキー進行
+    const melodyNotes = [
+      523.25, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 0,
+      587.33, 0, 783.99, 880.00, 1046.50, 880.00, 783.99, 659.25,
+      523.25, 659.25, 783.99, 1046.50, 987.77, 880.00, 783.99, 659.25,
+      587.33, 659.25, 587.33, 523.25, 493.88, 0, 523.25, 0
+    ];
+    const bassNotes = [
+      130.81, 130.81, 164.81, 196.00, 174.61, 174.61, 220.00, 196.00,
+      146.83, 146.83, 196.00, 220.00, 196.00, 196.00, 246.94, 196.00
+    ];
+
+    const tick = () => {
+      if (!this.isPlayingBgm) return;
+      if (!this.isMuted && this.ctx && this.ctx.state === 'running') {
+        const now = this.ctx.currentTime;
+        const mFreq = melodyNotes[this.step % melodyNotes.length];
+        const bFreq = bassNotes[Math.floor(this.step / 2) % bassNotes.length];
+
+        // メロディ（ブラス風矩形波＋フィルタ）
+        if (mFreq > 0) {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(mFreq, now);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+
+        // ベースライン
+        if (this.step % 2 === 0 && bFreq > 0) {
+          const bOsc = this.ctx.createOscillator();
+          const bGain = this.ctx.createGain();
+          bOsc.type = 'sawtooth';
+          bOsc.frequency.setValueAtTime(bFreq, now);
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(420, now);
+          bGain.gain.setValueAtTime(0.07, now);
+          bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          bOsc.connect(filter);
+          filter.connect(bGain);
+          bGain.connect(this.ctx.destination);
+          bOsc.start(now);
+          bOsc.stop(now + 0.23);
+        }
+
+        // ハイハット刻み
+        if (this.step % 2 === 1) {
+          this.playHiHat(now, 0.02);
+        }
+      }
+
+      this.step++;
+      const interval = (60 / this.tempo / 2) * 1000;
+      this.bgmTimer = setTimeout(tick, interval);
+    };
+
+    tick();
+  }
+
+  stopBgm() {
+    this.isPlayingBgm = false;
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  playHiHat(time, vol = 0.03) {
+    if (this.isMuted || !this.ctx) return;
+    const bufferSize = this.ctx.sampleRate * 0.03;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 7000;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.03);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(time);
+  }
+
+  // 水滴吸収音（ポチャン！）
+  playWaterAbsorb(waterRatio) {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const baseFreq = 350 + waterRatio * 450;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.6, now + 0.12);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  // ヘチマ絞り噴射音（ブシュゥゥー！）
+  playSqueezeSpray() {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const duration = 0.35;
+    const bufferSize = this.ctx.sampleRate * duration;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.exponentialRampToValueAtTime(600, now + duration);
+    filter.Q.value = 1.8;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+
+  // バウンド（乾燥ヘチマ弾き返し）音
+  playBounce() {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(580, now + 0.15);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  // AD撃退・コンボ・カンペ達成音（シャキーン！）
+  playSuccess() {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freqs = [587.33, 880.00, 1174.66];
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.05);
+      gain.gain.setValueAtTime(0.14, now + idx * 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.22);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.05);
+      osc.stop(now + idx * 0.05 + 0.23);
+    });
+  }
+
+  // 危険警告音（ピピッ）
+  playWarning() {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(980, now);
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  }
+
+  // 放送事故「しばらくお待ちください」の1kHzテストトーン（ピー音）
+  playAccidentTone() {
+    this.stopBgm();
+    if (this.isMuted || !this.ctx) return;
+    this.stopAccidentTone();
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1000, now); // 1kHz標準テストトーン
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2); // 2.2秒でフェードアウト
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 2.25);
+    this.testToneOsc = osc;
+  }
+
+  stopAccidentTone() {
+    if (this.testToneOsc) {
+      try { this.testToneOsc.stop(); } catch (e) {}
+      this.testToneOsc = null;
+    }
+  }
+}
+
+/**
+ * ============================================================================
+ * メインゲームロジック & Canvas 2D 描画
+ * ============================================================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const sound = new SoundEngine();
+
+// UI Elements
+const titleScreen = document.getElementById('title-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const touchControls = document.getElementById('touch-controls');
+const soundBtn = document.getElementById('sound-btn');
+const btnLeft = document.getElementById('btn-left');
+const btnRight = document.getElementById('btn-right');
+const btnSqueeze = document.getElementById('btn-squeeze');
+const squeezeGaugeText = document.getElementById('squeeze-gauge-text');
+
+// Responsive Canvas Sizing
+let width = 375;
+let height = 667;
+let dpr = 1;
+
+function resizeCanvas() {
+  const container = document.getElementById('game-container');
+  const rect = container.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = rect.width;
+  height = rect.height;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Input State
+const input = {
+  left: false,
+  right: false
+};
+
+// Game State
+let gameState = 'TITLE'; // TITLE, PLAYING, ACCIDENT
+let lastTime = 0;
+let elapsedTime = 0;
+let hitStopTimer = 0;
+let shakeIntensity = 0;
+let warningCooldown = 0;
+
+// Broadcast / TV Studio State
+let rating = 5.0;          // 視聴率 (%)
+let maxRating = 5.0;       // 最高視聴率
+let feverTimer = 0;        // フィーバー状態残り時間
+let killsCount = 0;        // 撃退数
+let accidentCause = '';    // 放送事故の原因
+let comments = [];         // 流れる視聴者コメント
+let commentTimer = 0;
+
+// Director's Kanpe (無茶振りミッション)
+let kanpe = null;
+let kanpeCooldown = 4.0;
+
+// Flamingo & Loofah Physics State
+const flamingo = {
+  angle: 0,              // 傾き角度 (rad) : 0が直立、±0.85で転倒
+  angVel: 0,             // 角速度
+  legKneeBend: 0,        // 片足の膝の屈伸
+  neckSway: 0,           // 首のしなり
+  wingFlap: 0,           // 翼のバタつき
+  eyeExpression: 'NORMAL', // NORMAL, PANIC, COOL, DEAD
+  sweatTimer: 0
+};
+
+const loofah = {
+  water: 0.15,           // 水分量 0.0 (完全乾燥) ~ 1.0 (満タン激重)
+  squash: 0,             // 絞った時の潰れアニメーション 0 ~ 1
+  isGolden: false,       // フィーバー中の黄金ヘチマ
+  goldenTimer: 0
+};
+
+// Entities
+let drops = [];          // 天井から降る水滴・機材
+let waterJets = [];      // ヘチマから噴射される水流弾
+let intruders = [];      // 横から迫るAD・ガンマイク
+let particles = [];      // 水しぶき・火花パーティクル
+let telops = [];         // 画面中央の派手なテロップ（「神業！」「視聴率20%突破！」）
+
+// 視聴者コメントのネタ帳
+const COMMENT_TEMPLATES = {
+  NORMAL: [
+    'なにこの番組ｗｗｗ', 'フラミンゴの体幹どうなってんの', '頭の上のヘチマじわる',
+    'シュールすぎて草', 'チャンネル変えられなくなった', '生放送でやることかよｗ',
+    '片足立ちプルプルしてて可愛い', 'ヘチマめっちゃ水吸ってるｗ'
+  ],
+  PINCH: [
+    'あああああ倒れる！！', '放送事故くるぞｗｗｗ', '右！右に体重かけて！',
+    '危ない危ない！！', 'タワシ重すぎだろｗ', 'スタッフ止めろｗｗｗ'
+  ],
+  ACTION: [
+    'うおおお神業！！', 'ヘチマ水鉄砲つよすぎｗ', 'AD吹き飛んで草',
+    '天才かよｗｗｗ', '視聴率爆上がりでワロタ', 'これは保存版'
+  ],
+  FEVER: [
+    '黄金のヘチマきたあああ！', 'サングラス似合いすぎｗ', '国民的番組になってて草',
+    '紅白超えたな', 'トレンド1位おめでとう！'
+  ]
+};
+
+function spawnComment(category = 'NORMAL') {
+  const list = COMMENT_TEMPLATES[category] || COMMENT_TEMPLATES.NORMAL;
+  const text = list[Math.floor(Math.random() * list.length)];
+  const lane = Math.floor(Math.random() * 4);
+  comments.push({
+    text,
+    y: height * 0.62 + lane * 22,
+    x: width + 20,
+    speed: 95 + Math.random() * 55,
+    color: category === 'FEVER' ? '#ffd166' : (category === 'PINCH' ? '#ff70a6' : 'rgba(255,255,255,0.82)')
+  });
+}
+
+function spawnTelop(text, color = '#ffd166', subText = '') {
+  telops.push({
+    text,
+    subText,
+    color,
+    life: 1.4,
+    maxLife: 1.4,
+    scale: 0.2
+  });
+}
+
+function spawnParticles(x, y, color, count = 12, speed = 220) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = (0.3 + Math.random() * 0.7) * speed;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s - 60,
+      size: 3 + Math.random() * 5,
+      color,
+      life: 0.4 + Math.random() * 0.35,
+      maxLife: 0.75
+    });
+  }
+}
+
+// ディレクターのカンペ生成
+function generateKanpe() {
+  const missions = [
+    {
+      type: 'TILT_LEFT',
+      title: 'カンペ指令！',
+      desc: '左に大きく傾け！',
+      target: 2.0,
+      progress: 0,
+      timer: 7.5,
+      reward: 3.5
+    },
+    {
+      type: 'TILT_RIGHT',
+      title: 'カンペ指令！',
+      desc: '右に大きく傾け！',
+      target: 2.0,
+      progress: 0,
+      timer: 7.5,
+      reward: 3.5
+    },
+    {
+      type: 'SQUEEZE',
+      title: 'カンペ指令！',
+      desc: 'ヘチマを絞れ！',
+      target: 1,
+      progress: 0,
+      timer: 8.0,
+      reward: 4.0
+    },
+    {
+      type: 'ABSORB',
+      title: 'カンペ指令！',
+      desc: '水を吸って重くなれ！',
+      target: 0.65,
+      progress: 0,
+      timer: 8.0,
+      reward: 4.0
+    }
+  ];
+  kanpe = missions[Math.floor(Math.random() * missions.length)];
+}
+
+// ゲーム開始・リセット
+function startGame() {
+  sound.init();
+  sound.startBgm();
+
+  gameState = 'PLAYING';
+  elapsedTime = 0;
+  hitStopTimer = 0;
+  shakeIntensity = 0;
+
+  rating = 5.0;
+  maxRating = 5.0;
+  feverTimer = 0;
+  killsCount = 0;
+  accidentCause = '';
+  comments = [];
+  telops = [];
+  drops = [];
+  waterJets = [];
+  intruders = [];
+  particles = [];
+
+  kanpe = null;
+  kanpeCooldown = 3.0;
+
+  flamingo.angle = (Math.random() < 0.5 ? -1 : 1) * 0.08;
+  flamingo.angVel = 0;
+  flamingo.legKneeBend = 0;
+  flamingo.neckSway = 0;
+  flamingo.wingFlap = 0;
+  flamingo.eyeExpression = 'NORMAL';
+
+  loofah.water = 0.2;
+  loofah.squash = 0;
+  loofah.isGolden = false;
+  loofah.goldenTimer = 0;
+
+  titleScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  touchControls.classList.remove('hidden');
+
+  spawnTelop('生放送スタート！', '#80ffdb', '片足立ちをキープせよ！');
+  spawnComment('NORMAL');
+}
+
+// ヘチマ絞りアクション（水鉄砲発射＆軽量化）
+function triggerSqueeze() {
+  if (gameState !== 'PLAYING') return;
+  sound.init();
+
+  if (loofah.water < 0.12) {
+    // 水分不足でも少しだけ弾力バウンド振動
+    loofah.squash = 0.5;
+    sound.playBounce();
+    spawnTelop('水分が足りない！', '#cbd5e1', '天井の水滴を吸おう');
+    return;
+  }
+
+  const power = loofah.water;
+  loofah.squash = 1.0;
+  sound.playSqueezeSpray();
+  shakeIntensity = Math.max(shakeIntensity, 8 * power);
+
+  // フラミンゴの頭の位置を計算
+  const pivotX = width * 0.5;
+  const pivotY = height * 0.78;
+  const bodyLen = height * 0.34;
+  const headX = pivotX + Math.sin(flamingo.angle) * bodyLen;
+  const headY = pivotY - Math.cos(flamingo.angle) * bodyLen;
+
+  // 左右両方向に高圧ヘチマ水を噴射！
+  const jetSpeed = 520 + power * 280;
+  const jetRadius = 18 + power * 22;
+
+  waterJets.push({
+    x: headX, y: headY,
+    vx: -jetSpeed, vy: -30,
+    radius: jetRadius,
+    life: 0.75
+  });
+  waterJets.push({
+    x: headX, y: headY,
+    vx: jetSpeed, vy: -30,
+    radius: jetRadius,
+    life: 0.75
+  });
+
+  // 水しぶきエフェクト
+  spawnParticles(headX, headY, '#4cc9f0', Math.floor(15 + power * 20), 280);
+
+  // 水を絞ったことでヘチマが一気に軽くなる！
+  const gainRating = +(power * 2.4).toFixed(1);
+  rating += gainRating;
+  loofah.water = 0.05;
+
+  // 傾きが少し安定するボーナス
+  flamingo.angVel *= 0.45;
+
+  spawnTelop(`ヘチマ噴射！ +${gainRating}%`, '#4cc9f0', 'ヘチマが軽くなった！');
+  spawnComment('ACTION');
+
+  // カンペ達成判定
+  if (kanpe && kanpe.type === 'SQUEEZE') {
+    completeKanpe();
+  }
+}
+
+function completeKanpe() {
+  if (!kanpe) return;
+  sound.playSuccess();
+  rating += kanpe.reward;
+  spawnTelop(`カンペ達成！ +${kanpe.reward}%`, '#ffd166', 'ディレクター大喜び！');
+  spawnComment('ACTION');
+  kanpe = null;
+  kanpeCooldown = 5.5;
+}
+
+// 放送事故（ゲームオーバー）遷移
+function triggerBroadcastAccident(causeText) {
+  if (gameState === 'ACCIDENT') return;
+  gameState = 'ACCIDENT';
+  accidentCause = causeText;
+  shakeIntensity = 18;
+  sound.playAccidentTone();
+
+  touchControls.classList.add('hidden');
+
+  // リザルトデータ反映
+  document.getElementById('res-rating').textContent = `${maxRating.toFixed(1)}%`;
+  document.getElementById('res-time').textContent = `${elapsedTime.toFixed(1)}秒`;
+  document.getElementById('res-kills').textContent = `${killsCount}体`;
+  document.getElementById('res-cause').textContent = accidentCause;
+
+  let buzzText = 'SNS反応：「また伝説の放送事故が…」';
+  if (maxRating >= 30) buzzText = '世界トレンド1位！「#フラミンゴ神回」';
+  else if (maxRating >= 20) buzzText = '国内トレンド1位！「#ヘチマ無双」';
+  else if (maxRating >= 12) buzzText = 'ネットニュース掲載！「衝撃の生放送」';
+  document.getElementById('res-buzz').textContent = buzzText;
+
+  // 1.3秒間カラーバー＆砂嵐を見せた後にリザルトオーバーレイを表示
+  setTimeout(() => {
+    if (gameState === 'ACCIDENT') {
+      gameoverScreen.classList.remove('hidden');
+    }
+  }, 1350);
+}
+
+/**
+ * ============================================================================
+ * 更新ループ (Update)
+ * ============================================================================
+ */
+let dropSpawnTimer = 0;
+let intruderSpawnTimer = 2.5;
+
+function update(dt) {
+  if (gameState !== 'PLAYING') return;
+
+  if (hitStopTimer > 0) {
+    hitStopTimer -= dt;
+    return;
+  }
+
+  elapsedTime += dt;
+  if (shakeIntensity > 0) shakeIntensity = Math.max(0, shakeIntensity - dt * 35);
+  if (warningCooldown > 0) warningCooldown -= dt;
+
+  // 視聴率の自然増加＆最高記録更新
+  rating += dt * (0.25 + (feverTimer > 0 ? 0.6 : 0));
+  if (rating > maxRating) maxRating = rating;
+
+  // 視聴率20%突破ごとにフィーバー（黄金ヘチマ＆サングラス）発動
+  if (rating >= 18.0 && feverTimer <= 0 && !loofah.isGolden && Math.floor(rating) % 15 === 0) {
+    feverTimer = 8.0;
+    loofah.isGolden = true;
+    sound.playSuccess();
+    sound.tempo = 158;
+    spawnTelop('黄金ヘチマ支給！', '#ffd166', 'スポンサー大満足フィーバー！');
+    spawnComment('FEVER');
+  }
+
+  if (feverTimer > 0) {
+    feverTimer -= dt;
+    if (feverTimer <= 0) {
+      loofah.isGolden = false;
+      sound.tempo = 135;
+    }
+  }
+
+  // コメント定期生成
+  commentTimer -= dt;
+  if (commentTimer <= 0) {
+    const absAngle = Math.abs(flamingo.angle);
+    if (feverTimer > 0) spawnComment('FEVER');
+    else if (absAngle > 0.52) spawnComment('PINCH');
+    else spawnComment('NORMAL');
+    commentTimer = 1.4 + Math.random() * 1.4;
+  }
+
+  // コメント移動
+  for (let i = comments.length - 1; i >= 0; i--) {
+    comments[i].x -= comments[i].speed * dt;
+    if (comments[i].x < -300) comments.splice(i, 1);
+  }
+
+  // テロップアニメーション
+  for (let i = telops.length - 1; i >= 0; i--) {
+    const t = telops[i];
+    t.life -= dt;
+    t.scale += (1.0 - t.scale) * Math.min(1, dt * 14);
+    if (t.life <= 0) telops.splice(i, 1);
+  }
+
+  // カンペ進行管理
+  if (!kanpe) {
+    kanpeCooldown -= dt;
+    if (kanpeCooldown <= 0) generateKanpe();
+  } else {
+    kanpe.timer -= dt;
+    if (kanpe.type === 'TILT_LEFT' && flamingo.angle < -0.38) {
+      kanpe.progress += dt;
+      if (kanpe.progress >= kanpe.target) completeKanpe();
+    } else if (kanpe.type === 'TILT_RIGHT' && flamingo.angle > 0.38) {
+      kanpe.progress += dt;
+      if (kanpe.progress >= kanpe.target) completeKanpe();
+    } else if (kanpe.type === 'ABSORB' && loofah.water >= kanpe.target) {
+      completeKanpe();
+    }
+
+    if (kanpe && kanpe.timer <= 0) {
+      kanpe = null;
+      kanpeCooldown = 4.5;
+    }
+  }
+
+  // --- 1. フラミンゴの片足バランス物理演算 ---
+  // ヘチマが水を吸うほど重心が高くなり、倒れるトルク（重力不安定性）が激増！
+  const difficultyFactor = 1 + Math.min(elapsedTime / 45, 1.2);
+  const weightMultiplier = 1.0 + loofah.water * 2.1; // 満タン時は3.1倍倒れやすい！
+  const gravityTorque = Math.sin(flamingo.angle) * 2.35 * weightMultiplier * difficultyFactor;
+
+  // フラミンゴ特有の片足プルプル微振動
+  const microJitter = Math.sin(elapsedTime * 11) * 0.22 * difficultyFactor;
+
+  // プレイヤー入力によるカウンターバランス力
+  let playerTorque = 0;
+  if (input.left) playerTorque -= 3.2;
+  if (input.right) playerTorque += 3.2;
+
+  flamingo.angVel += (gravityTorque + microJitter + playerTorque) * dt;
+  flamingo.angVel *= Math.pow(0.86, dt * 60); // 空気・筋肉減衰
+  flamingo.angle += flamingo.angVel * dt;
+
+  // アニメーション用パラメータ
+  flamingo.legKneeBend = Math.sin(elapsedTime * 5) * 3 + Math.abs(flamingo.angle) * 12;
+  flamingo.neckSway += (flamingo.angVel * 0.15 - flamingo.neckSway) * Math.min(1, dt * 10);
+  flamingo.wingFlap = Math.sin(elapsedTime * 22) * Math.min(1, Math.abs(flamingo.angle) * 1.8);
+  loofah.squash = Math.max(0, loofah.squash - dt * 3.5);
+
+  // 表情とギリギリ神業ボーナス
+  const absAngle = Math.abs(flamingo.angle);
+  if (feverTimer > 0) {
+    flamingo.eyeExpression = 'COOL';
+  } else if (absAngle > 0.55) {
+    flamingo.eyeExpression = 'PANIC';
+    if (warningCooldown <= 0) {
+      sound.playWarning();
+      warningCooldown = 0.45;
+    }
+    // ギリギリ耐えていると視聴率ボーナス！
+    rating += dt * 1.4;
+  } else {
+    flamingo.eyeExpression = 'NORMAL';
+  }
+
+  // 転倒判定（±0.84 rad で放送事故）
+  if (absAngle >= 0.84) {
+    const dirStr = flamingo.angle < 0 ? '左' : '右';
+    const cause = loofah.water > 0.6
+      ? `水を含みすぎた激重ヘチマに引っ張られ${dirStr}へ転倒`
+      : `片足立ちの限界を超え${dirStr}側へ盛大に転倒`;
+    triggerBroadcastAccident(cause);
+    return;
+  }
+
+  // --- 2. 天井からの落下物（水滴 & スタジオ機材） ---
+  dropSpawnTimer -= dt;
+  if (dropSpawnTimer <= 0) {
+    const isEquip = Math.random() < Math.min(0.32, 0.12 + elapsedTime * 0.004);
+    drops.push({
+      x: width * (0.2 + Math.random() * 0.6),
+      y: -30,
+      vy: (150 + Math.random() * 90) * (1 + elapsedTime * 0.008),
+      vx: (Math.random() - 0.5) * 30,
+      type: isEquip ? 'WEIGHT' : 'WATER', // WATER:水滴, WEIGHT:照明機材・重り
+      radius: isEquip ? 18 : 13,
+      rotation: 0
+    });
+    dropSpawnTimer = Math.max(0.55, 1.35 - elapsedTime * 0.012);
+  }
+
+  // フラミンゴ頭頂部（ヘチマ）のワールド座標
+  const pivotX = width * 0.5;
+  const pivotY = height * 0.78;
+  const bodyLen = height * 0.34;
+  const headX = pivotX + Math.sin(flamingo.angle) * bodyLen;
+  const headY = pivotY - Math.cos(flamingo.angle) * bodyLen;
+  const loofahRadius = 24 + loofah.water * 22;
+
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.rotation += dt * 3;
+
+    // ヘチマとの衝突判定
+    const dist = Math.hypot(d.x - headX, d.y - (headY - 12));
+    if (dist < loofahRadius + d.radius) {
+      if (d.type === 'WATER') {
+        // 水滴を吸収してヘチマが膨張＆重くなる！
+        loofah.water = Math.min(1.0, loofah.water + 0.22);
+        loofah.squash = 0.35;
+        sound.playWaterAbsorb(loofah.water);
+        spawnParticles(d.x, d.y, '#4cc9f0', 8, 120);
+
+        // 吸収時の衝撃で少し傾く
+        const impactDir = d.x < headX ? -1 : 1;
+        flamingo.angVel += impactDir * (0.35 + loofah.water * 0.5);
+        rating += 0.5;
+        drops.splice(i, 1);
+        continue;
+      } else {
+        // スタジオ機材が落下してきた場合：
+        // ヘチマが乾いている（water < 0.45）か黄金ヘチマなら「弾力クッション」でバウンド弾き返し！
+        if (loofah.water < 0.45 || loofah.isGolden) {
+          d.vy = -Math.abs(d.vy) * 1.3;
+          d.vx = (d.x < headX ? -1 : 1) * 260;
+          d.type = 'BOUNCED';
+          loofah.squash = 0.7;
+          sound.playBounce();
+          hitStopTimer = 0.04;
+          shakeIntensity = 7;
+          rating += 2.0;
+          spawnTelop('乾いたヘチマ弾力！ +2.0%', '#ffd166', '落下機材を弾き返した！');
+          spawnComment('ACTION');
+          continue;
+        } else {
+          // 水を吸いすぎて重いヘチマだとクッション性がなく大ダメージ！
+          sound.playBounce();
+          shakeIntensity = 14;
+          const impactDir = d.x < headX ? -1 : 1;
+          flamingo.angVel += impactDir * 1.45;
+          spawnParticles(d.x, d.y, '#ff2a55', 14, 200);
+          spawnTelop('水ぶくれヘチマ直撃！', '#ff2a55', '重くて弾けない！');
+          drops.splice(i, 1);
+          continue;
+        }
+      }
+    }
+
+    if (d.y > height + 50 || d.x < -60 || d.x > width + 60) {
+      drops.splice(i, 1);
+    }
+  }
+
+  // --- 3. 横からの乱入者（急ぎ足のAD & ガンマイク） ---
+  intruderSpawnTimer -= dt;
+  if (intruderSpawnTimer <= 0) {
+    const fromLeft = Math.random() < 0.5;
+    const isMic = Math.random() < 0.45;
+    intruders.push({
+      x: fromLeft ? -45 : width + 45,
+      y: isMic ? headY + (Math.random() - 0.5) * 40 : pivotY - 55,
+      vx: (fromLeft ? 1 : -1) * (110 + Math.min(90, elapsedTime * 1.8)),
+      type: isMic ? 'MIC' : 'AD',
+      fromLeft,
+      hp: 1,
+      blasted: false,
+      rot: 0
+    });
+    intruderSpawnTimer = Math.max(2.2, 4.8 - elapsedTime * 0.04);
+  }
+
+  for (let i = intruders.length - 1; i >= 0; i--) {
+    const intr = intruders[i];
+    if (intr.blasted) {
+      intr.x += intr.vx * dt;
+      intr.y -= 280 * dt;
+      intr.rot += dt * 14;
+      if (intr.y < -100 || intr.x < -150 || intr.x > width + 150) {
+        intruders.splice(i, 1);
+      }
+      continue;
+    }
+
+    intr.x += intr.vx * dt;
+
+    // 水鉄砲（waterJets）とのヒット判定
+    let hitByWater = false;
+    for (let j = waterJets.length - 1; j >= 0; j--) {
+      const jet = waterJets[j];
+      if (Math.hypot(intr.x - jet.x, intr.y - jet.y) < jet.radius + 26) {
+        hitByWater = true;
+        break;
+      }
+    }
+
+    if (hitByWater) {
+      intr.blasted = true;
+      intr.vx = (intr.fromLeft ? -1 : 1) * 420;
+      killsCount++;
+      rating += 3.0;
+      hitStopTimer = 0.05;
+      shakeIntensity = 10;
+      sound.playSuccess();
+      spawnParticles(intr.x, intr.y, '#80ffdb', 16, 240);
+      const label = intr.type === 'AD' ? 'AD撃退！ +3.0%' : 'ガンマイク撃退！ +3.0%';
+      spawnTelop(label, '#80ffdb', 'ナイスヘチマ水鉄砲！');
+      spawnComment('ACTION');
+      continue;
+    }
+
+    // フラミンゴ本体との衝突判定
+    const targetX = intr.type === 'MIC' ? headX : pivotX + Math.sin(flamingo.angle) * (bodyLen * 0.45);
+    const targetY = intr.type === 'MIC' ? headY : pivotY - Math.cos(flamingo.angle) * (bodyLen * 0.45);
+
+    if (Math.hypot(intr.x - targetX, intr.y - targetY) < 34) {
+      // ぶつかって大きくバランスを崩す！
+      const pushDir = intr.fromLeft ? 1 : -1;
+      flamingo.angVel += pushDir * 1.65;
+      shakeIntensity = 15;
+      sound.playBounce();
+      spawnParticles(intr.x, intr.y, '#ffd166', 14, 180);
+      spawnTelop(intr.type === 'AD' ? 'ADと激突！！' : 'マイクがゴツン！！', '#ff2a55', 'ヘチマ絞りで撃退しろ！');
+      intruders.splice(i, 1);
+      continue;
+    }
+
+    if ((intr.fromLeft && intr.x > width + 80) || (!intr.fromLeft && intr.x < -80)) {
+      intruders.splice(i, 1);
+    }
+  }
+
+  // --- 4. 水流弾 & パーティクル更新 ---
+  for (let i = waterJets.length - 1; i >= 0; i--) {
+    const jet = waterJets[i];
+    jet.x += jet.vx * dt;
+    jet.y += jet.vy * dt;
+    jet.life -= dt;
+    if (jet.life <= 0) waterJets.splice(i, 1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 420 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // UIボタンの水分ゲージ更新
+  const waterPct = Math.round(loofah.water * 100);
+  squeezeGaugeText.textContent = `水分 ${waterPct}%`;
+  if (loofah.water >= 0.45) {
+    btnSqueeze.classList.add('ready');
+  } else {
+    btnSqueeze.classList.remove('ready');
+  }
+}
+
+/**
+ * ============================================================================
+ * 描画ループ (Render)
+ * ============================================================================
+ */
+function draw() {
+  ctx.save();
+
+  // 画面シェイク適用
+  if (shakeIntensity > 0) {
+    const sx = (Math.random() - 0.5) * shakeIntensity;
+    const sy = (Math.random() - 0.5) * shakeIntensity;
+    ctx.translate(sx, sy);
+  }
+
+  // 放送事故時はテレビカラーバー＆砂嵐画面を描画
+  if (gameState === 'ACCIDENT') {
+    drawBroadcastAccidentScreen();
+    ctx.restore();
+    return;
+  }
+
+  // 1. テレビスタジオ背景描画
+  drawStudioBackground();
+
+  // 2. 落下物（水滴・機材）描画
+  drawDrops();
+
+  // 3. フラミンゴ＆頭上のヘチマ描画
+  drawFlamingoAndLoofah();
+
+  // 4. 水流弾・乱入者（AD/マイク）・パーティクル描画
+  drawWaterJets();
+  drawIntruders();
+  drawParticles();
+
+  // 5. 流れる視聴者コメント
+  drawComments();
+
+  // 6. テレビ局HUD（ON AIR、視聴率、ディレクターカンペ、テロップ）
+  if (gameState === 'PLAYING') {
+    drawBroadcastHUD();
+  }
+
+  ctx.restore();
+}
+
+function drawStudioBackground() {
+  // 背景グラデーション
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+  if (feverTimer > 0) {
+    bgGrad.addColorStop(0, '#2d1b4e');
+    bgGrad.addColorStop(0.6, '#4a1942');
+    bgGrad.addColorStop(1, '#1a1128');
+  } else {
+    bgGrad.addColorStop(0, '#161b2e');
+    bgGrad.addColorStop(0.65, '#222b45');
+    bgGrad.addColorStop(1, '#121624');
+  }
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // スポットライト光の筋
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  const beamAlpha = feverTimer > 0 ? 0.16 : 0.08;
+  ctx.fillStyle = feverTimer > 0 ? `rgba(255, 209, 102, ${beamAlpha})` : `rgba(128, 255, 219, ${beamAlpha})`;
+
+  ctx.beginPath();
+  ctx.moveTo(width * 0.15, 0);
+  ctx.lineTo(width * 0.65, height * 0.85);
+  ctx.lineTo(width * 0.25, height * 0.85);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(width * 0.85, 0);
+  ctx.lineTo(width * 0.75, height * 0.85);
+  ctx.lineTo(width * 0.35, height * 0.85);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 天井のスプリンクラー＆照明トラス
+  ctx.fillStyle = '#0f131f';
+  ctx.fillRect(0, 0, width, 26);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  for (let x = 0; x < width; x += 28) {
+    ctx.strokeRect(x, 4, 24, 18);
+  }
+
+  // スタジオの床（ステージ）
+  const floorY = height * 0.78;
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, height);
+  floorGrad.addColorStop(0, '#2b3553');
+  floorGrad.addColorStop(0.3, '#1e253b');
+  floorGrad.addColorStop(1, '#0d101b');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, floorY, width, height - floorY);
+
+  // ステージのネオンライン
+  ctx.strokeStyle = feverTimer > 0 ? '#ffd166' : '#ff2a55';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(width, floorY);
+  ctx.stroke();
+
+  // 観覧席のシルエット（下部）
+  ctx.fillStyle = 'rgba(10, 12, 20, 0.65)';
+  for (let i = 0; i < 9; i++) {
+    const ax = (width / 8) * i;
+    const ay = height * 0.87 + Math.sin(elapsedTime * 4 + i) * 3;
+    ctx.beginPath();
+    ctx.arc(ax, ay, 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawFlamingoAndLoofah() {
+  const pivotX = width * 0.5;
+  const pivotY = height * 0.78;
+  const bodyLen = height * 0.34;
+
+  ctx.save();
+  // 足元の影
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(pivotX, pivotY + 3, 38, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // バランスゲージ（足元の半円メーター）
+  ctx.save();
+  ctx.translate(pivotX, pivotY);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, -Math.PI * 0.77, -Math.PI * 0.23);
+  ctx.stroke();
+
+  // 危険ゾーン表示
+  ctx.strokeStyle = 'rgba(255, 42, 85, 0.7)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, -Math.PI * 0.77, -Math.PI * 0.67);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, -Math.PI * 0.33, -Math.PI * 0.23);
+  ctx.stroke();
+  ctx.restore();
+
+  // --- 片足立ちのフラミンゴ全体（pivotを軸に回転） ---
+  ctx.translate(pivotX, pivotY);
+  ctx.rotate(flamingo.angle);
+
+  // 1. 軸足（右足・接地している細長いピンクの脚）
+  const hipY = -bodyLen * 0.46;
+  ctx.strokeStyle = '#ff70a6';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(flamingo.legKneeBend * 0.4, hipY * 0.5);
+  ctx.lineTo(0, hipY);
+  ctx.stroke();
+
+  // 足首の関節
+  ctx.fillStyle = '#ff477e';
+  ctx.beginPath();
+  ctx.arc(flamingo.legKneeBend * 0.4, hipY * 0.5, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. 上げているもう片方の足（数字の「4」の字ポーズ）
+  ctx.beginPath();
+  ctx.moveTo(4, hipY);
+  ctx.lineTo(24, hipY + 26);
+  ctx.lineTo(2, hipY + 34);
+  ctx.stroke();
+
+  // 3. 胴体（ふっくらピンクの羽毛）
+  ctx.save();
+  ctx.translate(0, hipY - 12);
+  ctx.fillStyle = '#ff70a6';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 30, 22, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 翼（バランスを取るようにパタパタ動く）
+  ctx.save();
+  ctx.rotate(flamingo.wingFlap * 0.6);
+  ctx.fillStyle = '#ff477e';
+  ctx.beginPath();
+  ctx.ellipse(4, 2, 22, 12, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
+
+  // 4. S字に曲がる長い首
+  const neckStartY = hipY - 24;
+  const headY = -bodyLen;
+  ctx.strokeStyle = '#ff85a1';
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(-8, neckStartY);
+  ctx.bezierCurveTo(
+    -28 + flamingo.neckSway * 30, neckStartY - 35,
+    24 + flamingo.neckSway * 30, headY + 35,
+    0, headY
+  );
+  ctx.stroke();
+
+  // 5. フラミンゴの頭部＆特徴的な曲がったクチバシ
+  ctx.save();
+  ctx.translate(0, headY);
+
+  // 頭
+  ctx.fillStyle = '#ff85a1';
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // クチバシ（根元がピンクで先端が黒い）
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.moveTo(10, -4);
+  ctx.quadraticCurveTo(26, -4, 28, 6);
+  ctx.lineTo(12, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(28, 6);
+  ctx.quadraticCurveTo(30, 14, 22, 16);
+  ctx.lineTo(20, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  // 表情（目玉）
+  if (flamingo.eyeExpression === 'COOL') {
+    // フィーバー中の黒サングラス
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-6, -7, 22, 8);
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-6, -7, 22, 8);
+  } else if (flamingo.eyeExpression === 'PANIC') {
+    // ピンチ時の白目＆冷や汗
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(4, -3, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(5, -3, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 冷や汗ドロップ
+    ctx.fillStyle = '#4cc9f0';
+    ctx.beginPath();
+    ctx.arc(-14, -4 + Math.sin(elapsedTime * 20) * 3, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // 通常時のキョロキョロ目玉
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(4, -3, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(5 + Math.sin(elapsedTime * 4) * 1.5, -3, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // --- 6. 頭の上の「ヘチマ」（水分量で色・大きさ・重みが激変！） ---
+  const w = loofah.water;
+  const scaleX = (1.0 + w * 0.75) * (1 + loofah.squash * 0.35);
+  const scaleY = (1.0 + w * 0.65) * (1 - loofah.squash * 0.45);
+
+  ctx.save();
+  ctx.translate(0, -16 - (scaleY - 1) * 10);
+  ctx.scale(scaleX, scaleY);
+
+  // ヘチマの色：乾燥時は乾いた黄色(#e9c46a)、吸水すると濃い緑(#2a9d8f)、フィーバー時は黄金(#ffd166)
+  let loofahColor = '#e9c46a';
+  if (loofah.isGolden) {
+    loofahColor = '#ffd166';
+  } else if (w > 0.6) {
+    loofahColor = '#1d7874';
+  } else if (w > 0.3) {
+    loofahColor = '#52b788';
+  }
+
+  ctx.fillStyle = loofahColor;
+  ctx.strokeStyle = loofah.isGolden ? '#fff' : '#8a5a44';
+  ctx.lineWidth = 2;
+
+  // ヘチマ特有の少し湾曲した円筒スポンジシルエット
+  ctx.beginPath();
+  ctx.roundRect(-24, -13, 48, 26, 13);
+  ctx.fill();
+  ctx.stroke();
+
+  // ヘチマの繊維（網目模様）
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-14, -10); ctx.lineTo(-4, 10);
+  ctx.moveTo(-4, -10);  ctx.lineTo(6, 10);
+  ctx.moveTo(6, -10);   ctx.lineTo(16, 10);
+  ctx.moveTo(14, -10);  ctx.lineTo(4, 10);
+  ctx.moveTo(4, -10);   ctx.lineTo(-6, 10);
+  ctx.moveTo(-6, -10);  ctx.lineTo(-16, 10);
+  ctx.stroke();
+
+  // 水をたくさん含んでいる時はヘチマから水滴が滴る演出
+  if (w > 0.5) {
+    ctx.fillStyle = '#4cc9f0';
+    const dripY = (elapsedTime * 35) % 14;
+    ctx.beginPath();
+    ctx.arc(-10, 13 + dripY, 2.5, 0, Math.PI * 2);
+    ctx.arc(12, 13 + ((dripY + 7) % 14), 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore(); // end loofah
+  ctx.restore(); // end head
+  ctx.restore(); // end flamingo
+}
+
+function drawDrops() {
+  drops.forEach(d => {
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    if (d.type === 'WATER') {
+      // 水滴
+      ctx.fillStyle = '#4cc9f0';
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.bezierCurveTo(12, 0, 12, 14, 0, 14);
+      ctx.bezierCurveTo(-12, 14, -12, 0, 0, -14);
+      ctx.fill();
+
+      // ハイライト
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.beginPath();
+      ctx.arc(-3, 4, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // スタジオの照明機材・重り
+      ctx.rotate(d.rotation);
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-15, -12, 30, 24);
+      ctx.strokeRect(-15, -12, 30, 24);
+      ctx.fillStyle = '#ff2a55';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('機材', 0, 4);
+    }
+    ctx.restore();
+  });
+}
+
+function drawWaterJets() {
+  waterJets.forEach(jet => {
+    ctx.save();
+    const grad = ctx.createRadialGradient(jet.x, jet.y, 2, jet.x, jet.y, jet.radius);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.5, '#4cc9f0');
+    grad.addColorStop(1, 'rgba(76, 201, 240, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(jet.x, jet.y, jet.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawIntruders() {
+  intruders.forEach(intr => {
+    ctx.save();
+    ctx.translate(intr.x, intr.y);
+    ctx.rotate(intr.rot);
+
+    if (intr.type === 'AD') {
+      // 急ぎ足のテレビ局AD（ヘッドセット＆カンペ持ち）
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.roundRect(-14, -18, 28, 36, 8);
+      ctx.fill();
+
+      // 顔
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.arc(0, -24, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 「AD」バッジ
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('AD', 0, 4);
+    } else {
+      // ガンマイク（ブームマイク）
+      const dir = intr.fromLeft ? 1 : -1;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-dir * 60, -15);
+      ctx.lineTo(0, 0);
+      ctx.stroke();
+
+      // モフモフのウインドジャマー
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.roundRect(-16, -9, 32, 18, 9);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawComments() {
+  ctx.save();
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textBaseline = 'middle';
+  comments.forEach(c => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillText(c.text, c.x + 1.5, c.y + 1.5);
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.text, c.x, c.y);
+  });
+  ctx.restore();
+}
+
+function drawBroadcastHUD() {
+  const safeTop = 14;
+
+  // 左上：ON AIR ランプ & 放送時間
+  ctx.save();
+  const blink = Math.floor(elapsedTime * 2.5) % 2 === 0;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.beginPath();
+  ctx.roundRect(12, safeTop, 128, 34, 8);
+  ctx.fill();
+
+  ctx.fillStyle = blink ? '#ff2a55' : '#991b1b';
+  ctx.beginPath();
+  ctx.arc(28, safeTop + 17, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = '900 13px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`ON AIR  ${elapsedTime.toFixed(1)}s`, 40, safeTop + 21);
+
+  // 視聴率表示ボックス（左上2段目）
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.beginPath();
+  ctx.roundRect(12, safeTop + 40, 128, 42, 8);
+  ctx.fill();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.fillText('リアルタイム視聴率', 20, safeTop + 54);
+
+  ctx.fillStyle = feverTimer > 0 ? '#ffd166' : '#80ffdb';
+  ctx.font = '900 20px sans-serif';
+  ctx.fillText(`${rating.toFixed(1)}%`, 20, safeTop + 75);
+
+  // ディレクターのカンペ（無茶振りミッション）
+  if (kanpe) {
+    const kx = width - 168;
+    const ky = safeTop + 48;
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(kx, ky, 154, 62, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText(`📋 ${kanpe.title} (${kanpe.timer.toFixed(1)}s)`, kx + 10, ky + 18);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 14px sans-serif';
+    ctx.fillText(kanpe.desc, kx + 10, ky + 38);
+
+    // 進捗バー
+    if (kanpe.type === 'TILT_LEFT' || kanpe.type === 'TILT_RIGHT') {
+      const ratio = Math.min(1, kanpe.progress / kanpe.target);
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.fillRect(kx + 10, ky + 46, 134, 7);
+      ctx.fillStyle = '#ff2a55';
+      ctx.fillRect(kx + 10, ky + 46, 134 * ratio, 7);
+    }
+  }
+
+  // 中央派手テロップ
+  telops.forEach((t, idx) => {
+    ctx.save();
+    const ty = height * 0.25 + idx * 44;
+    ctx.translate(width * 0.5, ty);
+    ctx.scale(t.scale, t.scale);
+    ctx.globalAlpha = Math.min(1, t.life * 2);
+
+    ctx.font = '900 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText(t.text, 0, 0);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, 0, 0);
+
+    if (t.subText) {
+      ctx.font = 'bold 13px sans-serif';
+      ctx.strokeWidth = 3;
+      ctx.strokeText(t.subText, 0, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(t.subText, 0, 20);
+    }
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+// 放送事故カラーバー＆「しばらくお待ちください」画面
+function drawBroadcastAccidentScreen() {
+  const barColors = ['#ffffff', '#ffd166', '#4cc9f0', '#06d6a0', '#ff70a6', '#ff2a55', '#1d3557'];
+  const barW = width / barColors.length;
+
+  for (let i = 0; i < barColors.length; i++) {
+    ctx.fillStyle = barColors[i];
+    ctx.fillRect(i * barW, 0, barW + 1, height * 0.72);
+  }
+
+  // 下部サブバー
+  const subColors = ['#1d3557', '#111', '#ff70a6', '#111', '#4cc9f0', '#111', '#ffffff'];
+  for (let i = 0; i < subColors.length; i++) {
+    ctx.fillStyle = subColors[i];
+    ctx.fillRect(i * barW, height * 0.72, barW + 1, height * 0.28);
+  }
+
+  // 砂嵐ノイズ粒子
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  for (let i = 0; i < 180; i++) {
+    ctx.fillRect(Math.random() * width, Math.random() * height, 4, 2);
+  }
+
+  // 中央テロップ枠
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+  ctx.fillRect(0, height * 0.42, width, 96);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('しばらくお待ちください', width * 0.5, height * 0.42 + 42);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('PLEASE STAND BY - 放送事故発生', width * 0.5, height * 0.42 + 70);
+}
+
+/**
+ * ============================================================================
+ * メインループ & イベントリスナー
+ * ============================================================================
+ */
+function gameLoop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(gameLoop);
+}
+
+// タッチ＆マウス操作バインド
+function bindHoldControl(el, side) {
+  const start = (e) => {
+    e.preventDefault();
+    sound.init();
+    input[side] = true;
+    el.classList.add('active');
+  };
+  const end = (e) => {
+    e.preventDefault();
+    input[side] = false;
+    el.classList.remove('active');
+  };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start);
+  window.addEventListener('mouseup', end);
+}
+
+bindHoldControl(btnLeft, 'left');
+bindHoldControl(btnRight, 'right');
+
+// キャンバス直接タッチでも左右バランス操作を可能にする（片手・直感操作対応）
+canvas.addEventListener('touchstart', (e) => {
+  if (gameState !== 'PLAYING') return;
+  e.preventDefault();
+  sound.init();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    const rect = canvas.getBoundingClientRect();
+    const x = t.clientX - rect.left;
+    if (x < rect.width * 0.5) {
+      input.left = true;
+      btnLeft.classList.add('active');
+    } else {
+      input.right = true;
+      btnRight.classList.add('active');
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  if (gameState !== 'PLAYING') return;
+  e.preventDefault();
+  if (e.touches.length === 0) {
+    input.left = false;
+    input.right = false;
+    btnLeft.classList.remove('active');
+    btnRight.classList.remove('active');
+  }
+}, { passive: false });
+
+// ヘチマ絞りボタン
+btnSqueeze.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  triggerSqueeze();
+}, { passive: false });
+btnSqueeze.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  triggerSqueeze();
+});
+
+// PCキーボード操作もサポート（左右矢印＆スペースキー）
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') {
+    input.left = true;
+    btnLeft.classList.add('active');
+  } else if (e.key === 'ArrowRight' || e.key === 'd') {
+    input.right = true;
+    btnRight.classList.add('active');
+  } else if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') {
+    triggerSqueeze();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') {
+    input.left = false;
+    btnLeft.classList.remove('active');
+  } else if (e.key === 'ArrowRight' || e.key === 'd') {
+    input.right = false;
+    btnRight.classList.remove('active');
+  }
+});
+
+// スタート・リトライ・サウンド切替ボタン
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('retry-btn').addEventListener('click', startGame);
+
+soundBtn.addEventListener('click', () => {
+  sound.init();
+  const muted = sound.toggleMute();
+  soundBtn.textContent = muted ? '🔇' : '🔊';
+});
+
+// ゲームループ開始
+window.onload = function () {
+  requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
