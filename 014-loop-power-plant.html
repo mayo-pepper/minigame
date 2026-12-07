@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>無限ループ発電所：デジタル暴走を止めろ！</title>
+<style>
+  :root {
+    --bg-color: #060913;
+    --panel-bg: rgba(12, 20, 38, 0.85);
+    --cyan: #00f3ff;
+    --green: #00ff66;
+    --amber: #ffaa00;
+    --red: #ff2a55;
+    --purple: #b829ff;
+    --text-main: #e0f7ff;
+    --font-mono: 'Courier New', Consolas, Monaco, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  }
+
+  /* 画面全体のラッパー（スマホ縦画面比率を想定しつつ全画面フィット） */
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: radial-gradient(circle at 50% 42%, #0e1b36 0%, #050811 80%);
+    border-left: 1px solid rgba(0, 243, 255, 0.15);
+    border-right: 1px solid rgba(0, 243, 255, 0.15);
+    overflow: hidden;
+    transition: transform 0.15s ease;
+  }
+
+  /* CRT走査線エフェクト */
+  #app::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      rgba(18, 16, 16, 0) 50%, 
+      rgba(0, 0, 0, 0.25) 50%
+    );
+    background-size: 100% 4px;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* グリッチ異常時の反転・色ズレクラス */
+  .glitch-invert {
+    transform: rotate(180deg) !important;
+  }
+  .glitch-chromatic {
+    filter: hue-rotate(90deg) contrast(1.4);
+  }
+  .danger-flash {
+    animation: dangerPulse 0.35s infinite alternate;
+  }
+
+  @keyframes dangerPulse {
+    from { box-shadow: inset 0 0 15px rgba(255, 42, 85, 0.2); }
+    to { box-shadow: inset 0 0 55px rgba(255, 42, 85, 0.85); }
+  }
+
+  /* ヘッダー（デジタルステータスバー） */
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 10px 12px 6px;
+    background: linear-gradient(180deg, rgba(0, 15, 30, 0.95) 0%, rgba(0, 15, 30, 0) 100%);
+  }
+
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .loop-badge {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    background: rgba(0, 243, 255, 0.12);
+    border: 1px solid var(--cyan);
+    padding: 4px 10px;
+    border-radius: 6px;
+    box-shadow: 0 0 10px rgba(0, 243, 255, 0.25);
+  }
+
+  .loop-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    font-weight: bold;
+  }
+
+  .loop-num {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 8px var(--cyan);
+  }
+
+  .ghost-counter {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--purple);
+    background: rgba(184, 41, 255, 0.15);
+    border: 1px solid rgba(184, 41, 255, 0.5);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-weight: bold;
+  }
+
+  .sound-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  /* タイマー＆デジタル時計 */
+  .timer-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(0, 243, 255, 0.25);
+    border-radius: 8px;
+    padding: 6px 12px;
+    margin-bottom: 8px;
+  }
+
+  .timer-title {
+    font-size: 11px;
+    color: #8ab4f8;
+    font-family: var(--font-mono);
+  }
+
+  .timer-val {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--cyan);
+    letter-spacing: 1px;
+    text-shadow: 0 0 10px rgba(0, 243, 255, 0.6);
+  }
+
+  .timer-val.urgent {
+    color: var(--amber);
+    text-shadow: 0 0 12px var(--amber);
+  }
+
+  /* ゲージ類（目標電力 & 炉心負荷OVERLOAD） */
+  .gauges {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .gauge-item {
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+
+  .gauge-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: bold;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+  }
+
+  .bar-track {
+    width: 100%;
+    height: 12px;
+    background: #090e1a;
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    transition: width 0.06s linear;
+  }
+
+  #power-bar {
+    background: linear-gradient(90deg, #00b347, var(--green), #aaffcc);
+    box-shadow: 0 0 10px var(--green);
+  }
+
+  #load-bar {
+    background: linear-gradient(90deg, var(--cyan), var(--amber), var(--red));
+    box-shadow: 0 0 10px var(--red);
+  }
+
+  /* メインキャンバス（炉心・ゴースト・バグ描画領域） */
+  #stage-wrap {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* フローティング警告・実況テロップ */
+  #telop-box {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92%;
+    text-align: center;
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  .telop-msg {
+    display: inline-block;
+    background: rgba(0, 0, 0, 0.78);
+    border: 1px solid var(--cyan);
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 4px 12px;
+    border-radius: 20px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+    animation: popIn 0.2s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.7); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* ループ切替カットイン演出 */
+  #loop-cutin {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0, 243, 255, 0.16);
+    backdrop-filter: blur(2px);
+    z-index: 30;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  #loop-cutin.active {
+    opacity: 1;
+  }
+
+  .cutin-title {
+    font-family: var(--font-mono);
+    font-size: 36px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 20px var(--cyan), 3px 3px 0 var(--purple);
+    letter-spacing: 2px;
+  }
+
+  .cutin-sub {
+    margin-top: 6px;
+    background: #000;
+    color: var(--green);
+    border: 1px solid var(--green);
+    padding: 4px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  /* 下部コントローラーエリア（スマホ親指操作最適化） */
+  footer {
+    position: relative;
+    z-index: 20;
+    padding: 10px 12px 18px;
+    background: linear-gradient(0deg, rgba(4, 8, 18, 0.98) 70%, rgba(4, 8, 18, 0) 100%);
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 10px;
+  }
+
+  .ctrl-btn {
+    position: relative;
+    height: 92px;
+    border-radius: 16px;
+    border: 2px solid;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.05s ease, box-shadow 0.1s ease;
+  }
+
+  #btn-generate {
+    background: linear-gradient(145deg, rgba(0, 255, 102, 0.22), rgba(0, 120, 60, 0.35));
+    border-color: var(--green);
+    box-shadow: 0 4px 18px rgba(0, 255, 102, 0.25), inset 0 0 12px rgba(0, 255, 102, 0.2);
+    color: #fff;
+  }
+
+  #btn-generate:active, #btn-generate.pressed {
+    transform: scale(0.95);
+    background: linear-gradient(145deg, rgba(0, 255, 102, 0.45), rgba(0, 180, 90, 0.55));
+    box-shadow: 0 0 25px var(--green);
+  }
+
+  #btn-cool {
+    background: linear-gradient(145deg, rgba(0, 243, 255, 0.2), rgba(0, 90, 150, 0.35));
+    border-color: var(--cyan);
+    box-shadow: 0 4px 18px rgba(0, 243, 255, 0.2), inset 0 0 12px rgba(0, 243, 255, 0.15);
+    color: #fff;
+  }
+
+  #btn-cool.cooling {
+    transform: scale(0.96);
+    background: linear-gradient(145deg, rgba(0, 243, 255, 0.55), rgba(0, 140, 220, 0.7));
+    box-shadow: 0 0 28px var(--cyan);
+  }
+
+  .btn-main-text {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  }
+
+  .btn-sub-text {
+    font-size: 11px;
+    opacity: 0.9;
+    margin-top: 3px;
+    font-family: var(--font-mono);
+  }
+
+  /* タイトル＆リザルトオーバーレイ画面 */
+  .overlay-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    background: rgba(5, 8, 18, 0.92);
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    text-align: center;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  .game-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    border: 1px solid var(--cyan);
+    padding: 3px 10px;
+    border-radius: 99px;
+    margin-bottom: 12px;
+    letter-spacing: 1px;
+  }
+
+  .main-title {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1.25;
+    margin-bottom: 14px;
+    background: linear-gradient(90deg, #fff, var(--cyan), var(--green));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 25px rgba(0, 243, 255, 0.35);
+  }
+
+  .rule-card {
+    background: rgba(15, 25, 48, 0.9);
+    border: 1px solid rgba(0, 243, 255, 0.3);
+    border-radius: 14px;
+    padding: 14px;
+    width: 100%;
+    text-align: left;
+    font-size: 12.5px;
+    line-height: 1.55;
+    margin-bottom: 20px;
+  }
+
+  .rule-card p {
+    margin-bottom: 8px;
+  }
+  .rule-card p:last-child {
+    margin-bottom: 0;
+  }
+
+  .hl-green { color: var(--green); font-weight: bold; }
+  .hl-cyan { color: var(--cyan); font-weight: bold; }
+  .hl-purple { color: #d57aff; font-weight: bold; }
+  .hl-red { color: var(--red); font-weight: bold; }
+
+  .primary-action-btn {
+    width: 100%;
+    padding: 16px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(90deg, var(--cyan), var(--green));
+    color: #031018;
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 0 25px rgba(0, 243, 255, 0.5);
+    transition: transform 0.1s ease;
+  }
+
+  .primary-action-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* リザルト専用スタイル */
+  .gameover-badge {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: bold;
+    color: #fff;
+    background: var(--red);
+    padding: 4px 14px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    box-shadow: 0 0 15px var(--red);
+  }
+
+  .result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+    margin: 14px 0;
+  }
+
+  .stat-box {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 10px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: #9bb4d4;
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 900;
+    color: #fff;
+  }
+
+  .comment-box {
+    width: 100%;
+    background: rgba(184, 41, 255, 0.15);
+    border: 1px solid var(--purple);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 18px;
+  }
+
+  .comment-title {
+    font-size: 11px;
+    color: #e0aaff;
+    margin-bottom: 4px;
+  }
+
+  .comment-text {
+    font-size: 15px;
+    font-weight: 900;
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- 上部デジタルステータスUI -->
+  <header>
+    <div class="top-row">
+      <div class="loop-badge">
+        <span class="loop-label">LOOP</span>
+        <span class="loop-num" id="ui-loop">01</span>
+      </div>
+      <div class="ghost-counter" id="ui-ghosts">PAST SELVES: 0</div>
+      <button class="sound-btn" id="btn-sound">SOUND: ON</button>
+    </div>
+
+    <div class="timer-box">
+      <span class="timer-title">TIME TO LOOP RESET</span>
+      <span class="timer-val" id="ui-timer">10.00</span>
+    </div>
+
+    <div class="gauges">
+      <!-- 目標発電量ゲージ -->
+      <div class="gauge-item">
+        <div class="gauge-header">
+          <span style="color: var(--green);">⚡ TARGET POWER</span>
+          <span id="ui-power-text">0 / 100 GW</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" id="power-bar"></div>
+        </div>
+      </div>
+
+      <!-- 炉心負荷（OVERLOAD）ゲージ -->
+      <div class="gauge-item">
+        <div class="gauge-header">
+          <span style="color: var(--red);">🔥 CORE OVERLOAD</span>
+          <span id="ui-load-text">0.0%</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" id="load-bar"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 中央炉心・デジタル空間キャンバス -->
+  <div id="stage-wrap">
+    <canvas id="gameCanvas"></canvas>
+    <div id="telop-box"></div>
+
+    <!-- ループ突入カットイン -->
+    <div id="loop-cutin">
+      <div class="cutin-title" id="cutin-title">LOOP 02</div>
+      <div class="cutin-sub" id="cutin-sub">過去の自分が+1体複製された！</div>
+    </div>
+  </div>
+
+  <!-- 下部アクションコントローラー -->
+  <footer>
+    <button class="ctrl-btn" id="btn-generate">
+      <span class="btn-main-text">⚡ 発電タップ</span>
+      <span class="btn-sub-text">TAP &amp; RECORD GHOST</span>
+    </button>
+    <button class="ctrl-btn" id="btn-cool">
+      <span class="btn-main-text">❄️ 緊急冷却</span>
+      <span class="btn-sub-text">HOLD TO COOL DOWN</span>
+    </button>
+  </footer>
+
+  <!-- スタート画面 -->
+  <div class="overlay-screen" id="screen-start">
+    <div class="game-tag">DIGITAL × POWER PLANT × INFINITE LOOP</div>
+    <h1 class="main-title">無限ループ発電所<br>デジタル暴走を止めろ！</h1>
+    <div class="rule-card">
+      <p>⚡ <b>【発電所】</b>10秒以内に目標電力を発電すると次のループへ！ただし負荷100%で<b>炉心爆発</b>。</p>
+      <p>🔁 <b>【無限ループ】</b>ループすると時間が巻き戻るが、<span class="hl-purple">過去の自分の全タップ操作がゴースト化</span>し、次周以降も勝手に自動発電し続ける！</p>
+      <p>❄️ <b>【冷却＆デバッグ】</b>過去の自分が働きすぎて炉心が爆発する前に<span class="hl-cyan">「緊急冷却」長押し</span>で冷やせ！画面に湧く<span class="hl-red">赤いデジタルバグ</span>は直接タップで破壊！</p>
+    </div>
+    <button class="primary-action-btn" id="btn-start">▶ 発電所を稼働する</button>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div class="overlay-screen hidden" id="screen-gameover">
+    <div class="gameover-badge" id="go-reason">CORE MELTDOWN // 炉心融解</div>
+    <h2 class="main-title" style="font-size: 24px; margin-bottom: 4px;">発電所システム停止</h2>
+
+    <div class="result-grid">
+      <div class="stat-box">
+        <div class="stat-label">到達ループ数</div>
+        <div class="stat-value" style="color: var(--cyan);" id="res-loop">LOOP 01</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">累計発電量</div>
+        <div class="stat-value" style="color: var(--green);" id="res-power">0 GW</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">過去の自分(ゴースト)</div>
+        <div class="stat-value" style="color: #d57aff;" id="res-ghosts">0 人</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">デバッグ撃破数</div>
+        <div class="stat-value" style="color: var(--amber);" id="res-bugs">0 体</div>
+      </div>
+    </div>
+
+    <div class="comment-box">
+      <div class="comment-title">📢 監査AIからの評価レポート</div>
+      <div class="comment-text" id="res-comment">ブラック企業も真っ青の自己搾取発電所</div>
+    </div>
+
+    <button class="primary-action-btn" id="btn-retry">↻ 時間軸を巻き戻して再挑戦</button>
+  </div>
+</div>
+
+<script>
+/**
+ * 無限ループ発電所：デジタル暴走を止めろ！
+ * - 発電所：電力生成＆炉心負荷（OVERLOAD）管理
+ * - デジタル：0/1ビットストリーム、グリッチバグ破壊、画面異常（反転/色ズレ）
+ * - 無限ループ：前ループまでのプレイヤーのタップタイムラインをゴーストとして全再生
+ */
+
+// ==========================================
+// 1. Web Audio API シンセサイザー＆BGMエンジン
+// ==========================================
+class CyberAudio {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.bgmTimer = null;
+    this.step = 0;
+    this.coolNode = null;
+    this.coolGain = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.muted) {
+      this.stopCoolingSound();
+    }
+    return !this.muted;
+  }
+
+  // 発電タップ音（コンボやループでピッチ変化）
+  playGenerate(isGhost = false, combo = 0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    // ゴーストは少し高めのデジタルパルス音、プレイヤーは力強い矩形波
+    osc.type = isGhost ? 'sine' : 'square';
+    const baseFreq = isGhost ? 520 : 280 + Math.min(combo * 18, 420);
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.07);
+
+    const vol = isGhost ? 0.035 : 0.12;
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  // バグ破壊音（ビットクラッシュ風ノイズ＋下降音）
+  playBugDestroy() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(90, now + 0.18);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  // バグ出現警告音
+  playBugSpawn() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.setValueAtTime(140, now + 0.06);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  // ループ突入時の時間逆行シンセスイープ
+  playLoopTransition() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.35);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  // 炉心爆発ゲームオーバー音
+  playExplosion() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bufferSize = this.ctx.sampleRate * 0.9;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.28));
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(600, now);
+    filter.frequency.exponentialRampToValueAtTime(45, now + 0.85);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+
+  // 冷却長押し中のシューッというホワイトノイズ
+  startCoolingSound() {
+    if (this.muted || !this.ctx || this.coolNode) return;
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    this.coolNode = this.ctx.createBufferSource();
+    this.coolNode.buffer = buffer;
+    this.coolNode.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400;
+    filter.Q.value = 1.8;
+
+    this.coolGain = this.ctx.createGain();
+    this.coolGain.gain.value = 0.08;
+
+    this.coolNode.connect(filter);
+    filter.connect(this.coolGain);
+    this.coolGain.connect(this.ctx.destination);
+    this.coolNode.start();
+  }
+
+  stopCoolingSound() {
+    if (this.coolNode) {
+      try { this.coolNode.stop(); } catch (e) {}
+      this.coolNode.disconnect();
+      this.coolNode = null;
+    }
+  }
+
+  // ループ数に応じて加速するチップチューンBGM
+  startBGM(getLoopFn, getLoadFn) {
+    this.stopBGM();
+    this.step = 0;
+    const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+    const arpNotes = [440, 523.25, 659.25, 880, 659.25, 523.25, 587.33, 783.99];
+
+    const tick = () => {
+      if (!this.bgmTimer) return;
+      const loopNum = getLoopFn();
+      const loadPct = getLoadFn();
+
+      if (!this.muted && this.ctx) {
+        const now = this.ctx.currentTime;
+        const pitchMult = 1 + Math.min((loopNum - 1) * 0.035, 0.45);
+
+        // ベースライン
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(bassNotes[this.step % bassNotes.length] * pitchMult, now);
+        gain.gain.setValueAtTime(0.065, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+
+        // 2周目以降はアルペジオ追加
+        if (loopNum >= 2 && this.step % 2 === 0) {
+          const arp = this.ctx.createOscillator();
+          const aGain = this.ctx.createGain();
+          arp.type = 'square';
+          arp.frequency.setValueAtTime(arpNotes[(this.step / 2) % arpNotes.length] * pitchMult, now);
+          aGain.gain.setValueAtTime(0.025, now);
+          aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          arp.connect(aGain);
+          aGain.connect(this.ctx.destination);
+          arp.start(now);
+          arp.stop(now + 0.1);
+        }
+
+        // 負荷80%以上で警告ビープ
+        if (loadPct >= 80 && this.step % 4 === 0) {
+          const warn = this.ctx.createOscillator();
+          const wGain = this.ctx.createGain();
+          warn.type = 'sine';
+          warn.frequency.setValueAtTime(980, now);
+          wGain.gain.setValueAtTime(0.09, now);
+          wGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          warn.connect(wGain);
+          wGain.connect(this.ctx.destination);
+          warn.start(now);
+          warn.stop(now + 0.09);
+        }
+      }
+
+      this.step++;
+      // ループが進むほどBPMが速くなる
+      const interval = Math.max(95, 175 - (loopNum - 1) * 9);
+      this.bgmTimer = setTimeout(tick, interval);
+    };
+
+    this.bgmTimer = setTimeout(tick, 100);
+  }
+
+  stopBGM() {
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    this.stopCoolingSound();
+  }
+}
+
+// ==========================================
+// 2. ゲーム状態管理 & コアロジック
+// ==========================================
+const audio = new CyberAudio();
+
+const appEl = document.getElementById('app');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI要素キャッシュ
+const uiLoop = document.getElementById('ui-loop');
+const uiGhosts = document.getElementById('ui-ghosts');
+const uiTimer = document.getElementById('ui-timer');
+const uiPowerText = document.getElementById('ui-power-text');
+const powerBar = document.getElementById('power-bar');
+const uiLoadText = document.getElementById('ui-load-text');
+const loadBar = document.getElementById('load-bar');
+const telopBox = document.getElementById('telop-box');
+const loopCutin = document.getElementById('loop-cutin');
+const cutinTitle = document.getElementById('cutin-title');
+const cutinSub = document.getElementById('cutin-sub');
+
+const btnGenerate = document.getElementById('btn-generate');
+const btnCool = document.getElementById('btn-cool');
+const btnSound = document.getElementById('btn-sound');
+
+const LOOP_DURATION = 10.0; // 1ループ10秒
+
+let state = {
+  running: false,
+  loop: 1,
+  timeLeft: LOOP_DURATION,
+  elapsedInLoop: 0,
+  power: 0,
+  targetPower: 100,
+  totalPower: 0,
+  load: 0, // 0 〜 100 (%)
+  isCooling: false,
+  combo: 0,
+  lastTapTime: 0,
+  bugsKilled: 0,
+
+  // 無限ループ用：過去の自分の行動ログ
+  // ghostTracks: Array of Array<{ time: number, angle: number }>
+  ghostTracks: [],
+  currentTrack: [],
+  ghostCursors: [],
+
+  // 演出・ギミック用配列
+  particles: [],
+  floatingTexts: [],
+  bitStreams: [],
+  bugs: [],
+  shakeTime: 0,
+  corePulse: 0,
+  glitchEffectTimer: 0,
+  glitchType: 'none' // 'invert' | 'chromatic'
+};
+
+// キャンバス解像度のレスポンシブ調整
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// 初期デジタル背景の0/1ビットストリーム生成
+function initBitStreams() {
+  state.bitStreams = [];
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  for (let i = 0; i < 28; i++) {
+    state.bitStreams.push({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      speed: 25 + Math.random() * 55,
+      char: Math.random() > 0.5 ? '1' : '0',
+      alpha: 0.08 + Math.random() * 0.18,
+      size: 10 + Math.floor(Math.random() * 6)
+    });
+  }
+}
+
+// 実況テロップ表示
+let telopTimeout = null;
+function showTelop(text, borderColor = 'var(--cyan)') {
+  telopBox.innerHTML = `<div class="telop-msg" style="border-color: ${borderColor};">${text}</div>`;
+  if (telopTimeout) clearTimeout(telopTimeout);
+  telopTimeout = setTimeout(() => {
+    telopBox.innerHTML = '';
+  }, 2200);
+}
+
+// フローティング数値生成
+function spawnFloatingText(x, y, text, color) {
+  state.floatingTexts.push({
+    x, y, text, color,
+    vy: -45,
+    alpha: 1.0,
+    life: 0.75
+  });
+}
+
+// パーティクル生成
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const speed = 60 + Math.random() * 140;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      size: 2 + Math.random() * 3.5,
+      life: 0.4 + Math.random() * 0.3
+    });
+  }
+}
+
+// ==========================================
+// 3. 発電・ゴースト記録・冷却・バグ処理
+// ==========================================
+
+// 発電実行（プレイヤー手動 OR 過去の自分のゴースト自動再生）
+function triggerGenerate(isGhost = false, ghostIndex = -1, customAngle = null) {
+  if (!state.running) return;
+  if (!isGhost && state.isCooling) return; // 冷却長押し中は手動発電不可
+
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  const cx = w / 2;
+  const cy = h * 0.48;
+
+  // 発電量と負荷上昇量
+  // ゴーストは過去の自分なので同じ出力を発揮する（＝増えるほどヤバい）
+  const powerGain = isGhost ? 4.2 : 5.0;
+  const loadGain = isGhost ? 2.35 : 2.7;
+
+  state.power += powerGain;
+  state.totalPower += powerGain;
+  state.load = Math.min(100, state.load + loadGain);
+  state.corePulse = 1.0;
+
+  if (!isGhost) {
+    const now = performance.now();
+    state.combo = (now - state.lastTapTime < 450) ? state.combo + 1 : 1;
+    state.lastTapTime = now;
+
+    // 現在のループの操作履歴にタイムスタンプと角度を記録
+    const angle = Math.random() * Math.PI * 2;
+    state.currentTrack.push({
+      time: state.elapsedInLoop,
+      angle: angle
+    });
+
+    audio.playGenerate(false, state.combo);
+    const rx = cx + Math.cos(angle) * 48;
+    const ry = cy + Math.sin(angle) * 48;
+    spawnParticles(rx, ry, '#00ff66', 7);
+    spawnFloatingText(rx, ry - 10, `+${powerGain.toFixed(1)}GW`, '#00ff66');
+    state.shakeTime = 0.06;
+  } else {
+    // ゴーストによる自動発電演出
+    audio.playGenerate(true, 0);
+    const angle = customAngle !== null ? customAngle : (ghostIndex * 0.9);
+    const radius = 78 + (ghostIndex % 3) * 16;
+    const gx = cx + Math.cos(angle) * radius;
+    const gy = cy + Math.sin(angle) * radius;
+
+    spawnParticles(gx, gy, '#d57aff', 4);
+    spawnFloatingText(gx, gy - 8, `GHOST#${ghostIndex + 1} +${powerGain.toFixed(1)}`, '#e0aaff');
+  }
+
+  // 目標電力達成で即座に次のループへ！
+  if (state.power >= state.targetPower) {
+    advanceLoop();
+  } else if (state.load >= 100) {
+    endGame('CORE MELTDOWN // 発電しすぎて炉心爆発！');
+  }
+}
+
+// 次のループへ突入（無限ループシステム）
+function advanceLoop() {
+  state.loop += 1;
+
+  // 今終わったループの操作履歴をゴーストとして保存（最大12人分まで累積）
+  if (state.currentTrack.length > 0) {
+    state.ghostTracks.push([...state.currentTrack]);
+    if (state.ghostTracks.length > 12) {
+      state.ghostTracks.shift(); // 古いゴーストを押し出し
+    }
+  }
+
+  // 新しいループの初期化
+  state.currentTrack = [];
+  state.ghostCursors = new Array(state.ghostTracks.length).fill(0);
+  state.elapsedInLoop = 0;
+  state.timeLeft = LOOP_DURATION;
+  state.power = 0;
+
+  // 目標発電量は少しずつ増加するが、ゴーストの暴力で爆速で達成できるようになる
+  state.targetPower = Math.round(100 * Math.pow(1.22, state.loop - 1));
+
+  // 負荷は少しだけ自然放熱されるが、ゼロには戻らない（これが後半のカオスを生む）
+  state.load = Math.max(0, state.load - 18);
+
+  // 画面異常グリッチ解除
+  state.glitchEffectTimer = 0;
+  state.glitchType = 'none';
+  appEl.classList.remove('glitch-invert', 'glitch-chromatic');
+
+  // カットイン演出
+  audio.playLoopTransition();
+  cutinTitle.textContent = `LOOP ${String(state.loop).padStart(2, '0')}`;
+  const ghostCount = state.ghostTracks.length;
+  cutinSub.textContent = `過去の自分(ゴースト)が ${ghostCount}人 稼働中！`;
+  loopCutin.classList.add('active');
+  setTimeout(() => loopCutin.classList.remove('active'), 1100);
+
+  // ループ数に応じた実況用テロップ
+  const comments = [
+    '',
+    '⚠️ 2周目！さっきの自分が勝手に発電を始めた！',
+    '⚠️ 3周目！過去の自分が働きすぎて負荷がヤバい！',
+    '🔥 4周目！もう自分は冷却に専念した方がいいかも！？',
+    '💀 5周目！自己増殖ブラック発電所と化している！',
+    '🚨 6周目以降！制御不能のデジタル無限ループ突入！'
+  ];
+  const msg = comments[Math.min(state.loop - 1, comments.length - 1)];
+  if (msg) showTelop(msg, '#d57aff');
+}
+
+// デジタルバグ（ウイルス）出現
+function spawnBug() {
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  const margin = 46;
+  const bx = margin + Math.random() * (w - margin * 2);
+  const by = 45 + Math.random() * (h - 90);
+
+  state.bugs.push({
+    x: bx,
+    y: by,
+    radius: 26,
+    life: 6.5, // 放置すると消えるが、その間ずっと悪さをする
+    pulse: 0,
+    code: Math.random() > 0.5 ? 'ERR_0x1' : 'BUG_404'
+  });
+
+  audio.playBugSpawn();
+  showTelop('👾 デジタルバグ発生！赤いノイズをタップで除去せよ！', 'var(--red)');
+}
+
+// ==========================================
+// 4. ゲーム開始・終了・リザルト評価
+// ==========================================
+function startGame() {
+  audio.init();
+  state.running = true;
+  state.loop = 1;
+  state.timeLeft = LOOP_DURATION;
+  state.elapsedInLoop = 0;
+  state.power = 0;
+  state.targetPower = 100;
+  state.totalPower = 0;
+  state.load = 0;
+  state.isCooling = false;
+  state.combo = 0;
+  state.bugsKilled = 0;
+
+  state.ghostTracks = [];
+  state.currentTrack = [];
+  state.ghostCursors = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.bugs = [];
+  state.shakeTime = 0;
+  state.glitchEffectTimer = 0;
+  state.glitchType = 'none';
+
+  appEl.classList.remove('glitch-invert', 'glitch-chromatic', 'danger-flash');
+  document.getElementById('screen-start').classList.add('hidden');
+  document.getElementById('screen-gameover').classList.add('hidden');
+
+  initBitStreams();
+  audio.startBGM(() => state.loop, () => state.load);
+  showTelop('⚡ 10秒以内に100GW発電せよ！タップで記録開始！', 'var(--green)');
+}
+
+function endGame(reason) {
+  state.running = false;
+  state.isCooling = false;
+  btnCool.classList.remove('cooling');
+  appEl.classList.remove('glitch-invert', 'glitch-chromatic', 'danger-flash');
+
+  audio.stopBGM();
+  audio.playExplosion();
+
+  // リザルト反映
+  document.getElementById('go-reason').textContent = reason;
+  document.getElementById('res-loop').textContent = `LOOP ${String(state.loop).padStart(2, '0')}`;
+  document.getElementById('res-power').textContent = `${Math.floor(state.totalPower)} GW`;
+  document.getElementById('res-ghosts').textContent = `${state.ghostTracks.length} 人`;
+  document.getElementById('res-bugs').textContent = `${state.bugsKilled} 体`;
+
+  // ユーモア評価コメント生成
+  let evalText = '';
+  if (state.loop === 1) {
+    evalText = '「まだ1周目なのに爆発！？手加減を知らない新人所長」';
+  } else if (state.loop <= 3) {
+    evalText = '「過去の自分と息が合わず大惨事になった発電所」';
+  } else if (state.loop <= 5) {
+    evalText = '「ブラック企業も真っ青！過去の自分を酷使する無限労働機関」';
+  } else if (state.loop <= 8) {
+    evalText = '「人類には早すぎた永久機関！物理法則がバグり始めている」';
+  } else {
+    evalText = '「神の領域に達したデジタル炉心！もはや誰もこのループを止められない」';
+  }
+  document.getElementById('res-comment').textContent = evalText;
+
+  document.getElementById('screen-gameover').classList.remove('hidden');
+}
+
+// ==========================================
+// 5. メインゲームループ & 描画処理
+// ==========================================
+let lastFrameTime = performance.now();
+let bugSpawnCooldown = 4.5;
+
+function update(dt) {
+  if (!state.running) return;
+
+  // 時間経過と無限ループカウントダウン
+  state.elapsedInLoop += dt;
+  state.timeLeft -= dt;
+
+  if (state.timeLeft <= 0) {
+    state.timeLeft = 0;
+    endGame('TIME OUT // 制限時間内に目標電力へ到達できず！');
+    return;
+  }
+
+  // 過去の自分（ゴースト）たちのタイムライン自動再生
+  for (let g = 0; g < state.ghostTracks.length; g++) {
+    const track = state.ghostTracks[g];
+    let cursor = state.ghostCursors[g] || 0;
+    while (cursor < track.length && track[cursor].time <= state.elapsedInLoop) {
+      triggerGenerate(true, g, track[cursor].angle);
+      cursor++;
+    }
+    state.ghostCursors[g] = cursor;
+  }
+
+  // 冷却処理 vs 自然放熱
+  if (state.isCooling) {
+    // 冷却長押し中は急速に負荷が下がる（ただし電力は増えない）
+    state.load = Math.max(0, state.load - 34 * dt);
+    if (Math.random() < 0.35) {
+      const w = canvas.parentElement.clientWidth;
+      const h = canvas.parentElement.clientHeight;
+      spawnParticles(
+        w / 2 + (Math.random() - 0.5) * 90,
+        h * 0.48 + (Math.random() - 0.5) * 90,
+        '#00f3ff',
+        1
+      );
+    }
+  } else {
+    // 非冷却時はわずかに自然放熱
+    state.load = Math.max(0, state.load - 2.2 * dt);
+  }
+
+  // バグの出現管理（2周目以降から本格出現）
+  bugSpawnCooldown -= dt;
+  if (bugSpawnCooldown <= 0 && state.bugs.length < 3) {
+    if (state.loop >= 2 || state.elapsedInLoop > 5.0) {
+      spawnBug();
+    }
+    bugSpawnCooldown = Math.max(2.4, 5.5 - state.loop * 0.35);
+  }
+
+  // バグの悪さ処理（電力を吸い取り、画面グリッチを引き起こす）
+  for (let i = state.bugs.length - 1; i >= 0; i--) {
+    const b = state.bugs[i];
+    b.life -= dt;
+    b.pulse += dt * 8;
+
+    // 電力ドレイン＆負荷微増
+    state.power = Math.max(0, state.power - 4.5 * dt);
+    state.load = Math.min(100, state.load + 1.8 * dt);
+
+    // 画面異常（上下反転や色ズレ）を発動
+    if (state.glitchEffectTimer <= 0 && Math.random() < 0.02) {
+      state.glitchEffectTimer = 1.6;
+      state.glitchType = Math.random() > 0.5 ? 'invert' : 'chromatic';
+      if (state.glitchType === 'invert') {
+        appEl.classList.add('glitch-invert');
+        showTelop('🙃 バグ侵食！画面が上下反転した！！', 'var(--red)');
+      } else {
+        appEl.classList.add('glitch-chromatic');
+        showTelop('👾 バグ侵食！デジタル視覚ノイズ発生！！', 'var(--red)');
+      }
+    }
+
+    if (b.life <= 0) {
+      state.bugs.splice(i, 1);
+    }
+  }
+
+  // グリッチ時間減衰
+  if (state.glitchEffectTimer > 0) {
+    state.glitchEffectTimer -= dt;
+    if (state.glitchEffectTimer <= 0) {
+      appEl.classList.remove('glitch-invert', 'glitch-chromatic');
+    }
+  }
+
+  // 負荷100%チェック
+  if (state.load >= 100) {
+    endGame('CORE MELTDOWN // 炉心負荷が100%を突破し爆発！');
+    return;
+  }
+
+  // 危険域の画面フラッシュ
+  if (state.load >= 78) {
+    appEl.classList.add('danger-flash');
+  } else {
+    appEl.classList.remove('danger-flash');
+  }
+
+  // 演出要素の更新
+  state.corePulse = Math.max(0, state.corePulse - dt * 4.5);
+  state.shakeTime = Math.max(0, state.shakeTime - dt);
+
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  for (const s of state.bitStreams) {
+    s.y += s.speed * dt;
+    if (s.y > h) {
+      s.y = -15;
+      s.x = Math.random() * w;
+      s.char = Math.random() > 0.5 ? '1' : '0';
+    }
+  }
+
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.y += ft.vy * dt;
+    ft.life -= dt;
+    ft.alpha = Math.max(0, ft.life / 0.75);
+    if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+  }
+
+  updateUI();
+}
+
+function updateUI() {
+  uiLoop.textContent = String(state.loop).padStart(2, '0');
+  uiGhosts.textContent = `PAST SELVES: ${state.ghostTracks.length}`;
+
+  uiTimer.textContent = state.timeLeft.toFixed(2);
+  if (state.timeLeft <= 3.0) {
+    uiTimer.classList.add('urgent');
+  } else {
+    uiTimer.classList.remove('urgent');
+  }
+
+  const pPct = Math.min(100, (state.power / state.targetPower) * 100);
+  powerBar.style.width = `${pPct}%`;
+  uiPowerText.textContent = `${Math.floor(state.power)} / ${state.targetPower} GW`;
+
+  loadBar.style.width = `${state.load}%`;
+  uiLoadText.textContent = `${state.load.toFixed(1)}%`;
+}
+
+function draw() {
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  // 画面シェイク（タップ時＆高負荷時）
+  const dangerShake = state.load > 82 ? (state.load - 82) * 0.18 : 0;
+  if (state.shakeTime > 0 || dangerShake > 0) {
+    const mag = (state.shakeTime > 0 ? 4 : 0) + dangerShake;
+    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+  }
+
+  // 1. 背景のデジタル0/1ビットストリーム
+  ctx.font = 'bold 12px monospace';
+  for (const s of state.bitStreams) {
+    ctx.fillStyle = `rgba(0, 243, 255, ${s.alpha})`;
+    ctx.fillText(s.char, s.x, s.y);
+  }
+
+  const cx = w / 2;
+  const cy = h * 0.48;
+
+  // 2. 無限ループ軌道リングとゴースト（過去の自分たち）
+  const ghostCount = state.ghostTracks.length;
+  const orbitRadius = 92;
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, orbitRadius, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(184, 41, 255, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 6]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let g = 0; g < ghostCount; g++) {
+    const angle = (Math.PI * 2 * g) / ghostCount + state.elapsedInLoop * 1.4;
+    const gx = cx + Math.cos(angle) * orbitRadius;
+    const gy = cy + Math.sin(angle) * orbitRadius;
+
+    // ゴースト本体（デジタル残像アイコン）
+    ctx.beginPath();
+    ctx.arc(gx, gy, 11, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(184, 41, 255, 0.35)';
+    ctx.fill();
+    ctx.strokeStyle = '#e0aaff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`G${g + 1}`, gx, gy + 3);
+
+    // 炉心へのエネルギー供給ライン
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.lineTo(cx, cy);
+    ctx.strokeStyle = 'rgba(213, 122, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // 3. 中央のデジタル発電所炉心（コア）
+  const loadRatio = state.load / 100;
+  let coreColor = '#00ff66';
+  if (state.isCooling) coreColor = '#00f3ff';
+  else if (loadRatio > 0.78) coreColor = '#ff2a55';
+  else if (loadRatio > 0.45) coreColor = '#ffaa00';
+
+  const baseRadius = 46 + state.corePulse * 10;
+
+  // 外周回転ギアリング
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(state.elapsedInLoop * (1 + loadRatio * 4));
+  ctx.beginPath();
+  ctx.arc(0, 0, baseRadius + 14, 0, Math.PI * 2);
+  ctx.strokeStyle = coreColor;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 8]);
+  ctx.stroke();
+  ctx.restore();
+
+  // コア発光グラデーション
+  const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, baseRadius + 12);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.45, coreColor);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseRadius + 12, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // コア中央のデジタル表示
+  ctx.fillStyle = '#040812';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = coreColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(state.isCooling ? 'COOLING' : 'REACTOR', cx, cy - 3);
+  ctx.fillStyle = coreColor;
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(`${Math.round(state.load)}%`, cx, cy + 12);
+
+  // 4. 飛来するデジタルバグ（タップで破壊可能）
+  for (const b of state.bugs) {
+    const r = b.radius + Math.sin(b.pulse) * 3;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    // 赤いノイズ矩形
+    ctx.fillStyle = 'rgba(255, 42, 85, 0.28)';
+    ctx.strokeStyle = '#ff2a55';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.rect(-r, -r * 0.75, r * 2, r * 1.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // グリッチ線
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.code, 0, -2);
+    ctx.fillStyle = '#ffcc00';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillText('TAP解除!', 0, 10);
+    ctx.restore();
+  }
+
+  // 5. パーティクル＆フローティングテキスト
+  for (const p of state.particles) {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+
+  for (const ft of state.floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = ft.alpha;
+    ctx.fillStyle = ft.color;
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function gameLoop(now) {
+  const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+  lastFrameTime = now;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+// ==========================================
+// 6. タッチ＆マウス操作イベントバインド
+// ==========================================
+
+// 発電ボタン（連打対応のため pointerdown を使用）
+btnGenerate.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  audio.init();
+  btnGenerate.classList.add('pressed');
+  triggerGenerate(false);
+});
+btnGenerate.addEventListener('pointerup', () => btnGenerate.classList.remove('pressed'));
+btnGenerate.addEventListener('pointerleave', () => btnGenerate.classList.remove('pressed'));
+btnGenerate.addEventListener('pointercancel', () => btnGenerate.classList.remove('pressed'));
+
+// 冷却ボタン（長押し対応）
+function startCooling(e) {
+  e.preventDefault();
+  if (!state.running) return;
+  audio.init();
+  state.isCooling = true;
+  btnCool.classList.add('cooling');
+  audio.startCoolingSound();
+}
+
+function stopCooling() {
+  state.isCooling = false;
+  btnCool.classList.remove('cooling');
+  audio.stopCoolingSound();
+}
+
+btnCool.addEventListener('pointerdown', startCooling);
+btnCool.addEventListener('pointerup', stopCooling);
+btnCool.addEventListener('pointerleave', stopCooling);
+btnCool.addEventListener('pointercancel', stopCooling);
+
+// キャンバス上のバグ直接タップ破壊（デバッグ）
+canvas.addEventListener('pointerdown', (e) => {
+  if (!state.running) return;
+  const rect = canvas.getBoundingClientRect();
+  let tapX = e.clientX - rect.left;
+  let tapY = e.clientY - rect.top;
+
+  // 画面上下反転バグ中は座標も反転補正してタップしやすくする
+  if (appEl.classList.contains('glitch-invert')) {
+    tapX = rect.width - tapX;
+    tapY = rect.height - tapY;
+  }
+
+  for (let i = state.bugs.length - 1; i >= 0; i--) {
+    const b = state.bugs[i];
+    const dist = Math.hypot(tapX - b.x, tapY - b.y);
+    if (dist <= b.radius + 18) { // 指で押しやすいよう当たり判定広め
+      state.bugs.splice(i, 1);
+      state.bugsKilled++;
+      state.power += 8;
+      state.totalPower += 8;
+      audio.playBugDestroy();
+      spawnParticles(b.x, b.y, '#ff2a55', 14);
+      spawnFloatingText(b.x, b.y, 'DEBUGGED! +8GW', '#00f3ff');
+      showTelop('✅ バグ除去完了！ボーナス電力 +8GW！', 'var(--cyan)');
+
+      // バグが0になったら視覚異常も即時回復
+      if (state.bugs.length === 0) {
+        state.glitchEffectTimer = 0;
+        appEl.classList.remove('glitch-invert', 'glitch-chromatic');
+      }
+      if (state.power >= state.targetPower) {
+        advanceLoop();
+      }
+      break;
+    }
+  }
+});
+
+// サウンドON/OFF切替
+btnSound.addEventListener('click', () => {
+  audio.init();
+  const isOn = audio.toggleMute();
+  btnSound.textContent = isOn ? 'SOUND: ON' : 'SOUND: OFF';
+});
+
+// スタート＆リトライボタン
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-retry').addEventListener('click', startGame);
+</script>
+</body>
+</html>
