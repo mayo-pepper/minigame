@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>異界の振り子時計 - PENDULUM WING -</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700;800&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0d0a08;
+      font-family: 'Zen Kaku Gothic New', sans-serif;
+      touch-action: none;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* オーバーレイUI共通 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+      transition: opacity 0.3s ease;
+    }
+
+    .hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* タイトル画面 */
+    #title-screen {
+      background: radial-gradient(circle at 50% 35%, rgba(45, 30, 18, 0.88), rgba(10, 7, 5, 0.96));
+      color: #f6e7c8;
+      text-align: center;
+    }
+
+    .badge {
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      padding: 4px 12px;
+      border: 1px solid #d4af37;
+      border-radius: 999px;
+      color: #ffd700;
+      background: rgba(212, 175, 55, 0.15);
+      margin-bottom: 12px;
+    }
+
+    h1.game-title {
+      font-family: 'Shippori Mincho', serif;
+      font-size: clamp(28px, 7.5vw, 40px);
+      font-weight: 800;
+      line-height: 1.2;
+      margin: 0 0 6px 0;
+      background: linear-gradient(180deg, #fff6d6 0%, #e6b450 55%, #a87522 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 12px rgba(230, 180, 80, 0.35));
+    }
+
+    .subtitle {
+      font-size: 12px;
+      letter-spacing: 0.25em;
+      color: #b8a382;
+      margin-bottom: 20px;
+    }
+
+    /* 3単語のルールカード */
+    .rules-box {
+      width: 100%;
+      max-width: 360px;
+      background: rgba(24, 18, 13, 0.85);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 22px;
+      text-align: left;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #e8dcc8;
+    }
+
+    .rule-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .rule-icon {
+      flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      background: rgba(212, 175, 55, 0.18);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+    }
+
+    .rule-title {
+      font-weight: 900;
+      color: #ffd97d;
+      display: block;
+      font-size: 13.5px;
+    }
+
+    /* アクションボタン */
+    .btn-primary {
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      padding: 16px 42px;
+      font-size: 19px;
+      font-weight: 900;
+      font-family: 'Zen Kaku Gothic New', sans-serif;
+      color: #1a1106;
+      background: linear-gradient(135deg, #ffe699 0%, #e0a83b 50%, #c4841d 100%);
+      border-radius: 999px;
+      box-shadow: 0 6px 0 #7a4f0c, 0 12px 28px rgba(224, 168, 59, 0.45);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      letter-spacing: 0.08em;
+    }
+
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #7a4f0c, 0 6px 14px rgba(224, 168, 59, 0.4);
+    }
+
+    .best-score-label {
+      margin-top: 14px;
+      font-size: 13px;
+      color: #cbb692;
+      font-weight: 700;
+    }
+
+    /* ゲームオーバー画面 */
+    #gameover-screen {
+      background: rgba(10, 6, 14, 0.86);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      text-align: center;
+    }
+
+    .go-card {
+      width: 100%;
+      max-width: 350px;
+      background: linear-gradient(180deg, #1f1726 0%, #130e18 100%);
+      border: 2px solid #9b5de5;
+      border-radius: 20px;
+      padding: 22px 18px;
+      box-shadow: 0 0 35px rgba(155, 93, 229, 0.4);
+      margin-bottom: 20px;
+    }
+
+    .go-heading {
+      font-family: 'Shippori Mincho', serif;
+      font-size: 26px;
+      font-weight: 800;
+      color: #ff6b9d;
+      margin: 0 0 4px 0;
+    }
+
+    .go-reason {
+      font-size: 13px;
+      color: #cbbde2;
+      margin-bottom: 16px;
+    }
+
+    .rank-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #00f5d4, #9b5de5);
+      color: #0d0714;
+      font-weight: 900;
+      font-size: 15px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 15px rgba(0, 245, 212, 0.35);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 12px;
+      border-radius: 12px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #a899bd;
+    }
+
+    .stat-val {
+      font-size: 22px;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    /* 音量ボタン（右上固定） */
+    #mute-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 30;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 12, 20, 0.65);
+      color: #fff;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- サウンドON/OFFボタン -->
+    <button id="mute-btn" aria-label="サウンド切替">🔊</button>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="overlay">
+      <div class="badge">3単語クリエイト・アクション</div>
+      <h1 class="game-title">異界の振り子時計</h1>
+      <div class="subtitle">PENDULUM WING</div>
+
+      <div class="rules-box">
+        <div class="rule-item">
+          <div class="rule-icon">🕰️</div>
+          <div>
+            <span class="rule-title">振り子時計（自動スイング＆時報）</span>
+            振り子に捕まって左右に加速！離すと大ジャンプ。12回揺れるごとに鐘が鳴り異変が起きる！
+          </div>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🪽</div>
+          <div>
+            <span class="rule-title">翼（空中羽ばたき＆急降下）</span>
+            空中でタップすると翼で羽ばたき高度を微調整！次の振り子に飛び移って羽根を回復しよう。
+          </div>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🌀</div>
+          <div>
+            <span class="rule-title">別世界（12時の次元反転）</span>
+            12時の鐘と共に「表の歯車世界」と「裏のネオン異界」が反転！重力と障害物が激変する！
+          </div>
+        </div>
+      </div>
+
+      <button id="start-btn" class="btn-primary">時空へ飛び立つ</button>
+      <div class="best-score-label" id="title-best">BEST SCORE: 0</div>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="go-card">
+        <div class="go-heading">時空の狭間へ落下…</div>
+        <div class="go-reason" id="go-reason">歯車に巻き込まれた！</div>
+        <div class="rank-badge" id="go-rank">称号：時空の迷子鳩</div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span class="stat-val" id="go-score">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST</span>
+            <span class="stat-val" id="go-best" style="color:#ffd700;">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">別世界転移</span>
+            <span class="stat-val" id="go-shifts">0回</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">MAX COMBO</span>
+            <span class="stat-val" id="go-combo">0</span>
+          </div>
+        </div>
+      </div>
+
+      <button id="retry-btn" class="btn-primary">もう一度飛ぶ！</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Web Audio API プロシージャルBGM & 効果音エンジン
+     * 外部音声ファイルを一切使わず、リアルタイム合成でチクタク音・翼の風切り音・12時の鐘・異世界シンセを生成
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.isMuted = false;
+        this.bgmTimer = null;
+        this.step = 0;
+        this.isAnotherWorld = false;
+        this.isPlaying = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.isMuted = !this.isMuted;
+        return this.isMuted;
+      }
+
+      startBGM() {
+        this.init();
+        this.stopBGM();
+        this.isPlaying = true;
+        this.step = 0;
+        // 135 BPM相当のステップシーケンサー
+        this.bgmTimer = setInterval(() => {
+          if (!this.isPlaying || this.isMuted) return;
+          this.playBGMStep(this.step);
+          this.step = (this.step + 1) % 16;
+        }, 165);
+      }
+
+      stopBGM() {
+        this.isPlaying = false;
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+
+      playBGMStep(step) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (!this.isAnotherWorld) {
+          // 【表の世界】スチームパンク調の時計のチクタク＋重厚なベース
+          if (step % 2 === 0) {
+            // チク・タク音
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(step % 4 === 0 ? 1100 : 820, now);
+            osc.frequency.exponentialRampToValueAtTime(120, now + 0.04);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.05);
+          }
+          // オルゴール風メロディ
+          const notes = [293.66, 0, 349.23, 440.00, 392.00, 0, 349.23, 329.63, 293.66, 0, 440.00, 523.25, 493.88, 0, 440.00, 329.63];
+          const freq = notes[step];
+          if (freq > 0) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.26);
+          }
+        } else {
+          // 【別世界】幻想的で怪しい逆再生風ネオン・アルペジオ
+          const alienNotes = [587.33, 698.46, 880.00, 1046.50, 987.77, 880.00, 698.46, 659.25, 587.33, 880.00, 1174.66, 1046.50, 880.00, 698.46, 523.25, 659.25];
+          const freq = alienNotes[step];
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = step % 2 === 0 ? 'sawtooth' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.linearRampToValueAtTime(freq * 1.03, now + 0.14);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1400, now);
+
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }
+      }
+
+      // 振り子から離脱ジャンプ音
+      playDetach() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.14);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      // 翼の羽ばたき音（ホワイトノイズ風フィルター＋低音パンチ）
+      playFlap() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.11);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      // 新しい振り子にキャッチした音（カチャン！）
+      playCatch() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.setValueAtTime(780, now + 0.04);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      // 12時の鐘＆別世界転移音（ゴーン！！＋異次元スイープ）
+      playDimensionShift(toAnother) {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // 鐘の倍音
+        const freqs = toAnother ? [220, 311.13, 440, 622.25] : [261.63, 392.00, 523.25, 783.99];
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.14 / (idx + 1), now);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.1);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.15);
+        });
+      }
+
+      // 時空の欠片・ボーナス取得音
+      playShard(combo) {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const base = 660 + Math.min(combo, 12) * 55;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.setValueAtTime(base * 1.25, now + 0.06);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      // ギリギリ回避（ニアミス）音
+      playNearMiss() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(900, now);
+        osc.frequency.exponentialRampToValueAtTime(1500, now + 0.15);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
+
+      // ゲームオーバー衝撃音
+      playCrash() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.45);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.5);
+      }
+    }
+
+    /**
+     * メインゲームロジック
+     */
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const sound = new SoundEngine();
+
+      // UI要素
+      const titleScreen = document.getElementById('title-screen');
+      const gameoverScreen = document.getElementById('gameover-screen');
+      const startBtn = document.getElementById('start-btn');
+      const retryBtn = document.getElementById('retry-btn');
+      const muteBtn = document.getElementById('mute-btn');
+      const titleBestEl = document.getElementById('title-best');
+
+      // 状態変数
+      let W = 360;
+      let H = 640;
+      let dpr = 1;
+
+      let gameState = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+      let score = 0;
+      let bestScore = parseInt(localStorage.getItem('pendulum_wing_best') || '0', 10);
+      titleBestEl.textContent = `BEST SCORE: ${bestScore}`;
+
+      // 3単語コアパラメータ
+      let isAnotherWorld = false;     // 【別世界】フラグ（false: 表の時計世界, true: 裏の異界）
+      let clockHour = 1;              // 【振り子時計】現在時刻（1〜12時、12時で別世界へ反転！）
+      let swingCountTotal = 0;        // 振り子スイング累計
+      let dimensionShifts = 0;        // 別世界転移回数
+      let combo = 0;
+      let maxCombo = 0;
+
+      // 演出用エフェクト変数
+      let shakeTime = 0;
+      let shakeIntensity = 0;
+      let flashAlpha = 0;
+      let flashColor = '#ffffff';
+      let hitStopTimer = 0;           // 実況映えする一瞬のヒットストップ/スロー演出
+      let worldBannerTimer = 0;
+      let worldBannerText = '';
+      let worldBannerSub = '';
+
+      // プレイヤー（翼を持つ時計の使い）
+      const player = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        radius: 14,
+        attachedPendulum: null,
+        feathers: 3,                  // 【翼】羽根スタミナ（最大3枚）
+        maxFeathers: 3,
+        wingAngle: 0,
+        wingFlapTimer: 0,
+        trail: [],
+        invincibleTimer: 0
+      };
+
+      // ワールドオブジェクト配列
+      let pendulums = [];
+      let obstacles = [];
+      let shards = [];
+      let particles = [];
+      let floatingTexts = [];
+      let bgGears = [];
+
+      // カメラ・スクロール速度
+      let scrollSpeed = 160;
+      let distanceTraveled = 0;
+      let lastSwingDir = 1;
+
+      // キャンバスリサイズ処理
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = rect.width;
+        H = rect.height;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // 背景用の歯車・異界オブジェ初期化
+      function initBgObjects() {
+        bgGears = [];
+        for (let i = 0; i < 8; i++) {
+          bgGears.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: 30 + Math.random() * 75,
+            teeth: 8 + Math.floor(Math.random() * 10),
+            angle: Math.random() * Math.PI * 2,
+            speed: (Math.random() - 0.5) * 0.8
+          });
+        }
+      }
+
+      // 画面揺れトリガー
+      function triggerShake(intensity, duration = 0.25) {
+        shakeIntensity = intensity;
+        shakeTime = duration;
+      }
+
+      // 実況向けポップアップテキスト追加
+      function spawnFloatingText(x, y, text, color = '#ffd700', size = 18) {
+        floatingTexts.push({
+          x,
+          y,
+          vy: -55,
+          text,
+          color,
+          size,
+          life: 1.1,
+          maxLife: 1.1
+        });
+      }
+
+      // パーティクル生成
+      function spawnParticles(x, y, color, count = 12, speed = 180, type = 'spark') {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = (0.3 + Math.random() * 0.7) * speed;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            size: type === 'feather' ? 7 : (2 + Math.random() * 4),
+            color,
+            life: 0.45 + Math.random() * 0.4,
+            maxLife: 0.85,
+            type,
+            rot: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      // 振り子生成
+      function createPendulum(yPos, isFirst = false) {
+        const margin = W * 0.22;
+        const pivotX = isFirst
+          ? W * 0.5
+          : margin + Math.random() * (W - margin * 2);
+        const length = Math.min(H * 0.23, 145) + (Math.random() * 25 - 10);
+        const maxAngle = 0.78 + Math.random() * 0.22; // 最大振れ角（ラジアン）
+        const freq = 2.6 + Math.min(score / 15000, 1.1); // スコアが上がると振り子も速くなる
+
+        return {
+          pivotX,
+          pivotY: yPos,
+          length,
+          angle: isFirst ? -0.4 : (Math.random() < 0.5 ? -maxAngle : maxAngle),
+          maxAngle,
+          freq,
+          phase: isFirst ? 0 : Math.random() * Math.PI * 2,
+          bobX: pivotX,
+          bobY: yPos + length,
+          grabRadius: 36,
+          used: isFirst,
+          isGolden: !isFirst && Math.random() < 0.22 // 黄金の振り子は高得点＆羽根全回復
+        };
+      }
+
+      // 障害物＆時空の欠片スポーン
+      function spawnRowObjects(yPos) {
+        // 振り子を配置
+        const pend = createPendulum(yPos, false);
+        pendulums.push(pend);
+
+        // 時空の欠片（スコア＆コンボアイテム）
+        const shardX = W * 0.2 + Math.random() * (W * 0.6);
+        shards.push({
+          x: shardX,
+          y: yPos + 55,
+          r: 11,
+          collected: false,
+          pulse: Math.random() * Math.PI * 2
+        });
+
+        // 障害物（表の世界：回転歯車 / 別世界：逆転目玉・時空の裂け目）
+        if (distanceTraveled > 250) {
+          const obsX = pend.pivotX > W * 0.5
+            ? W * 0.18 + Math.random() * (W * 0.25)
+            : W * 0.57 + Math.random() * (W * 0.25);
+
+          obstacles.push({
+            x: obsX,
+            y: yPos + 90,
+            r: 18 + Math.random() * 7,
+            angle: 0,
+            vx: (Math.random() < 0.5 ? 1 : -1) * (35 + Math.random() * 45),
+            nearMissed: false
+          });
+        }
+      }
+
+      // 【別世界】次元転移トリガー（12時の鐘が鳴るたびに表と裏が反転！）
+      function triggerDimensionShift() {
+        isAnotherWorld = !isAnotherWorld;
+        sound.isAnotherWorld = isAnotherWorld;
+        dimensionShifts++;
+        sound.playDimensionShift(isAnotherWorld);
+
+        // 画面フラッシュ＆強烈な揺れ＆一瞬のスロー演出
+        flashColor = isAnotherWorld ? '#00f5d4' : '#ffd700';
+        flashAlpha = 0.75;
+        triggerShake(14, 0.45);
+        hitStopTimer = 0.08;
+
+        // ボーナススコア
+        const bonus = 1000 * dimensionShifts;
+        score += bonus;
+
+        worldBannerTimer = 2.2;
+        if (isAnotherWorld) {
+          worldBannerText = '【12時の鐘】別世界へ転移！！';
+          worldBannerSub = '反重力＆異界モード突入！ +' + bonus;
+          spawnFloatingText(W * 0.5, H * 0.42, '時空が反転するゥ！！', '#00f5d4', 22);
+        } else {
+          worldBannerText = '【12時の鐘】表の世界へ帰還！';
+          worldBannerSub = '歯車世界・加速モード！ +' + bonus;
+          spawnFloatingText(W * 0.5, H * 0.42, '現実世界へ引き戻された！', '#ffd700', 22);
+        }
+
+        // 羽根も全回復
+        player.feathers = player.maxFeathers;
+        spawnParticles(player.x, player.y, flashColor, 26, 260, 'spark');
+      }
+
+      // ゲーム初期化
+      function resetGame() {
+        score = 0;
+        isAnotherWorld = false;
+        sound.isAnotherWorld = false;
+        clockHour = 1;
+        swingCountTotal = 0;
+        dimensionShifts = 0;
+        combo = 0;
+        maxCombo = 0;
+        scrollSpeed = 145;
+        distanceTraveled = 0;
+        shakeTime = 0;
+        flashAlpha = 0;
+        hitStopTimer = 0;
+        worldBannerTimer = 0;
+
+        pendulums = [];
+        obstacles = [];
+        shards = [];
+        particles = [];
+        floatingTexts = [];
+        initBgObjects();
+
+        // 最初の振り子を生成してプレイヤーを掴まらせる
+        const firstPend = createPendulum(H * 0.25, true);
+        pendulums.push(firstPend);
+
+        // 上方に次の振り子たちを事前配置
+        for (let i = 1; i <= 5; i++) {
+          spawnRowObjects(H * 0.25 - i * 210);
+        }
+
+        player.attachedPendulum = firstPend;
+        player.feathers = player.maxFeathers;
+        player.vx = 0;
+        player.vy = 0;
+        player.trail = [];
+        player.invincibleTimer = 0.5;
+        updatePendulumPosition(firstPend, 0.016);
+        player.x = firstPend.bobX;
+        player.y = firstPend.bobY;
+      }
+
+      // タップ／クリック操作（振り子から離脱 or 翼で羽ばたく）
+      function handleAction(e) {
+        if (e && e.cancelable) e.preventDefault();
+        if (gameState !== 'PLAYING') return;
+
+        if (player.attachedPendulum) {
+          // 【振り子時計から離脱ジャンプ】
+          const p = player.attachedPendulum;
+          // 振り子の接線速度＋上方ブーストを計算
+          const angularVel = Math.cos(p.phase) * p.maxAngle * p.freq;
+          const tangentVx = Math.cos(p.angle) * angularVel * p.length * 1.15;
+          const boostVy = isAnotherWorld ? -430 : -490;
+
+          player.vx = Math.max(-360, Math.min(360, tangentVx));
+          player.vy = boostVy;
+          player.attachedPendulum = null;
+          player.wingFlapTimer = 0.25;
+
+          sound.playDetach();
+          spawnParticles(player.x, player.y, isAnotherWorld ? '#00f5d4' : '#ffd700', 10, 140, 'spark');
+
+          // 振り子の端（最大角度付近）でタイミングよく離すと「完璧な解放！」ボーナス
+          if (Math.abs(p.angle) > p.maxAngle * 0.72) {
+            score += 300;
+            combo++;
+            maxCombo = Math.max(maxCombo, combo);
+            spawnFloatingText(player.x, player.y - 25, '神タイミング解放！ +300', '#ffbe0b', 16);
+          }
+        } else {
+          // 【翼で空中羽ばたき】
+          if (player.feathers > 0) {
+            player.feathers--;
+            player.wingFlapTimer = 0.28;
+            // 別世界ではふわっと大きく上昇、表の世界では鋭く上昇
+            player.vy = isAnotherWorld ? -360 : -410;
+            // 画面中央方向へ少しアシストして操作性を快適にする
+            player.vx *= 0.75;
+
+            sound.playFlap();
+            spawnParticles(player.x, player.y + 8, '#ffffff', 7, 110, 'feather');
+
+            if (player.feathers === 0) {
+              spawnFloatingText(player.x, player.y - 20, '羽根が尽きた！振り子に掴まれ！', '#ff6b6b', 14);
+            }
+          } else {
+            // 羽根が0枚のときは微弱な足掻き（落下速度を少しだけ緩和）
+            player.vy = Math.min(player.vy, 140);
+            spawnFloatingText(player.x, player.y - 18, '羽根切れ…！', '#aaaaaa', 13);
+          }
+        }
+      }
+
+      // イベントリスナー登録（スマホタッチ＆PCマウス両対応）
+      canvas.addEventListener('pointerdown', handleAction);
+
+      startBtn.addEventListener('click', () => {
+        sound.init();
+        resetGame();
+        gameState = 'PLAYING';
+        titleScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        sound.startBGM();
+      });
+
+      retryBtn.addEventListener('click', () => {
+        sound.init();
+        resetGame();
+        gameState = 'PLAYING';
+        gameoverScreen.classList.add('hidden');
+        sound.startBGM();
+      });
+
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.init();
+        const muted = sound.toggleMute();
+        muteBtn.textContent = muted ? '🔇' : '🔊';
+      });
+
+      // 振り子の位置と12時カウント更新
+      function updatePendulumPosition(p, dt) {
+        const prevSin = Math.sin(p.phase);
+        p.phase += p.freq * dt;
+        const currSin = Math.sin(p.phase);
+        p.angle = currSin * p.maxAngle;
+        p.bobX = p.pivotX + Math.sin(p.angle) * p.length;
+        p.bobY = p.pivotY + Math.cos(p.angle) * p.length;
+
+        // プレイヤーが掴まっている振り子が折り返すたびに「時計の針」が進む！
+        if (player.attachedPendulum === p && gameState === 'PLAYING') {
+          const dir = Math.cos(p.phase) >= 0 ? 1 : -1;
+          if (dir !== lastSwingDir) {
+            lastSwingDir = dir;
+            swingCountTotal++;
+            clockHour++;
+            score += 50;
+
+            if (clockHour > 12) {
+              clockHour = 1;
+              triggerDimensionShift();
+            } else if (clockHour === 11) {
+              spawnFloatingText(p.bobX, p.bobY - 35, '次で12時…別世界が来るぞ！', '#ff9f1c', 15);
+            }
+          }
+        }
+      }
+
+      // ゲームオーバー処理
+      function triggerGameOver(reasonText) {
+        if (gameState === 'GAMEOVER') return;
+        gameState = 'GAMEOVER';
+        sound.stopBGM();
+        sound.playCrash();
+        triggerShake(18, 0.5);
+        spawnParticles(player.x, player.y, '#ff4d6d', 30, 280, 'spark');
+
+        const finalScore = Math.floor(score);
+        if (finalScore > bestScore) {
+          bestScore = finalScore;
+          localStorage.setItem('pendulum_wing_best', bestScore.toString());
+          titleBestEl.textContent = `BEST SCORE: ${bestScore}`;
+        }
+
+        // 実況向けユニーク称号判定
+        let rank = '称号：振り子に振り回されし鳩';
+        if (finalScore >= 25000) rank = '称号：時空を統べる異界のクロノス神';
+        else if (finalScore >= 15000) rank = '称号：次元を超越した黄金の翼';
+        else if (finalScore >= 8000) rank = '称号：別世界の常連トラベラー';
+        else if (finalScore >= 3000) rank = '称号：見習い時計塔の鳥人';
+
+        document.getElementById('go-reason').textContent = reasonText;
+        document.getElementById('go-rank').textContent = rank;
+        document.getElementById('go-score').textContent = finalScore.toLocaleString();
+        document.getElementById('go-best').textContent = bestScore.toLocaleString();
+        document.getElementById('go-shifts').textContent = `${dimensionShifts}回`;
+        document.getElementById('go-combo').textContent = `${maxCombo}コンボ`;
+
+        setTimeout(() => {
+          gameoverScreen.classList.remove('hidden');
+        }, 550);
+      }
+
+      // メイン更新ループ
+      function update(dt) {
+        // 画面揺れ・フラッシュ減衰
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
+        if (worldBannerTimer > 0) worldBannerTimer = Math.max(0, worldBannerTimer - dt);
+
+        // 背景歯車回転（別世界では逆回転！）
+        const dirMult = isAnotherWorld ? -1.8 : 1;
+        bgGears.forEach(g => {
+          g.angle += g.speed * dirMult * dt;
+        });
+
+        // パーティクル＆フローティングテキスト更新
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          if (pt.type === 'feather') {
+            pt.vy += 90 * dt;
+            pt.rot += 4 * dt;
+          }
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        if (gameState !== 'PLAYING') return;
+
+        // ヒットストップ中は物理を極スローに
+        if (hitStopTimer > 0) {
+          hitStopTimer -= dt;
+          dt *= 0.25;
+        }
+
+        if (player.invincibleTimer > 0) player.invincibleTimer -= dt;
+        if (player.wingFlapTimer > 0) {
+          player.wingFlapTimer -= dt;
+          player.wingAngle = Math.sin(player.wingFlapTimer * 35) * 0.9;
+        } else {
+          player.wingAngle *= 0.85;
+        }
+
+        // 基礎スクロール速度（別世界では少しスピードアップ）
+        const baseScroll = (135 + Math.min(score / 120, 140)) * (isAnotherWorld ? 1.15 : 1.0);
+        // プレイヤーが画面上部に行き過ぎたらカメラを追従させる
+        let cameraPush = 0;
+        if (player.y < H * 0.36) {
+          cameraPush = (H * 0.36 - player.y) * 4.5;
+        }
+        const effectiveScroll = baseScroll + cameraPush;
+        distanceTraveled += effectiveScroll * dt;
+        score += effectiveScroll * dt * 0.18;
+
+        // 新しい振り子＆障害物の自動生成
+        const highestPend = pendulums.reduce((minY, p) => Math.min(minY, p.pivotY), H);
+        if (highestPend > -120) {
+          spawnRowObjects(highestPend - 205);
+        }
+
+        // 振り子更新
+        for (let i = pendulums.length - 1; i >= 0; i--) {
+          const p = pendulums[i];
+          p.pivotY += effectiveScroll * dt;
+          updatePendulumPosition(p, dt);
+
+          // 空中飛行中に新しい振り子に近づいたら自動キャッチ！
+          if (!player.attachedPendulum && !p.used) {
+            const dx = player.x - p.bobX;
+            const dy = player.y - p.bobY;
+            const dist = Math.hypot(dx, dy);
+            if (dist < p.grabRadius + player.radius) {
+              player.attachedPendulum = p;
+              p.used = true;
+              player.feathers = player.maxFeathers; // 【翼】振り子に掴まると羽根全回復！
+              combo++;
+              maxCombo = Math.max(maxCombo, combo);
+
+              const catchBonus = (p.isGolden ? 800 : 200) + combo * 50;
+              score += catchBonus;
+
+              sound.playCatch();
+              triggerShake(5, 0.12);
+              spawnParticles(p.bobX, p.bobY, p.isGolden ? '#ffd700' : '#00f5d4', 14, 160, 'spark');
+              spawnFloatingText(
+                p.bobX,
+                p.bobY - 24,
+                p.isGolden ? `黄金振り子！ +${catchBonus}` : `${combo}連鎖キャッチ！ 羽根全快`,
+                p.isGolden ? '#ffd700' : '#72efdd',
+                15
+              );
+            }
+          }
+
+          // 画面外に落ちた振り子を削除
+          if (p.pivotY - p.length > H + 120) {
+            if (player.attachedPendulum === p) {
+              // 掴まったまま画面下端に落ちた場合
+              triggerGameOver('振り子ごと時の底へ沈んだ！');
+            }
+            pendulums.splice(i, 1);
+          }
+        }
+
+        // プレイヤー移動計算
+        if (player.attachedPendulum) {
+          player.x = player.attachedPendulum.bobX;
+          player.y = player.attachedPendulum.bobY;
+          player.vx = 0;
+          player.vy = 0;
+        } else {
+          // 【別世界】では低重力＆ふわっとした浮遊感、【表の世界】では標準重力
+          const gravity = isAnotherWorld ? 560 : 880;
+          player.vy += gravity * dt;
+          player.x += player.vx * dt;
+          player.y += (player.vy + effectiveScroll * 0.45) * dt;
+
+          // 左右の壁は時空ワープ（左端から出ると右端へ！実況で盛り上がる要素）
+          if (player.x < -10) {
+            player.x = W + 10;
+            spawnFloatingText(35, player.y, '時空ワープ！', '#c77dff', 14);
+          } else if (player.x > W + 10) {
+            player.x = -10;
+            spawnFloatingText(W - 35, player.y, '時空ワープ！', '#c77dff', 14);
+          }
+        }
+
+        // 軌跡記録
+        player.trail.push({ x: player.x, y: player.y, alpha: 1 });
+        if (player.trail.length > 14) player.trail.shift();
+        player.trail.forEach(t => (t.alpha -= dt * 3.5));
+
+        // 時空の欠片（アイテム）更新
+        for (let i = shards.length - 1; i >= 0; i--) {
+          const s = shards[i];
+          s.y += effectiveScroll * dt;
+          s.pulse += dt * 6;
+          // 別世界では欠片がプレイヤーに少し吸い寄せられる磁力効果
+          if (isAnotherWorld) {
+            const dx = player.x - s.x;
+            const dy = player.y - s.y;
+            const d = Math.hypot(dx, dy);
+            if (d < 130 && d > 1) {
+              s.x += (dx / d) * 180 * dt;
+              s.y += (dy / d) * 180 * dt;
+            }
+          }
+
+          if (Math.hypot(player.x - s.x, player.y - s.y) < player.radius + s.r + 6) {
+            combo++;
+            maxCombo = Math.max(maxCombo, combo);
+            const pts = (isAnotherWorld ? 400 : 200) + combo * 30;
+            score += pts;
+            // 羽根も1枚回復
+            player.feathers = Math.min(player.maxFeathers, player.feathers + 1);
+            sound.playShard(combo);
+            spawnParticles(s.x, s.y, '#00f5d4', 10, 150, 'spark');
+            spawnFloatingText(s.x, s.y - 15, `時の欠片 +${pts}`, '#00f5d4', 15);
+            shards.splice(i, 1);
+            continue;
+          }
+
+          if (s.y > H + 50) shards.splice(i, 1);
+        }
+
+        // 障害物更新（表の世界：歯車 / 別世界：異界の目玉）
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.y += effectiveScroll * dt;
+          ob.x += ob.vx * (isAnotherWorld ? 1.35 : 1) * dt;
+          ob.angle += (isAnotherWorld ? -4 : 3) * dt;
+
+          if (ob.x < ob.r + 12 || ob.x > W - ob.r - 12) {
+            ob.vx *= -1;
+          }
+
+          const dist = Math.hypot(player.x - ob.x, player.y - ob.y);
+          const hitDist = player.radius + ob.r - 5;
+
+          if (dist < hitDist && player.invincibleTimer <= 0) {
+            triggerGameOver(
+              isAnotherWorld
+                ? '異界の監視眼に見つめられ消滅した！'
+                : '巨大歯車に巻き込まれた！'
+            );
+            return;
+          } else if (!ob.nearMissed && dist < hitDist + 24 && dist >= hitDist) {
+            // ギリギリ回避（ニアミス）ボーナス！
+            ob.nearMissed = true;
+            score += 500;
+            sound.playNearMiss();
+            hitStopTimer = 0.04;
+            spawnFloatingText(player.x, player.y - 30, 'ギリギリ回避！！ +500', '#ff006e', 17);
+          }
+
+          if (ob.y > H + 60) obstacles.splice(i, 1);
+        }
+
+        // 画面下端落下チェック
+        if (player.y > H + 30) {
+          triggerGameOver('時空の奈落へ真っ逆さまに落ちた！');
+        }
+      }
+
+      // 歯車描画ヘルパー
+      function drawGear(x, y, radius, teeth, angle, fill, stroke) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        const outerR = radius;
+        const innerR = radius * 0.78;
+        const step = (Math.PI * 2) / teeth;
+        for (let i = 0; i < teeth; i++) {
+          const a = i * step;
+          ctx.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+          ctx.lineTo(Math.cos(a + step * 0.2) * outerR, Math.sin(a + step * 0.2) * outerR);
+          ctx.lineTo(Math.cos(a + step * 0.5) * outerR, Math.sin(a + step * 0.5) * outerR);
+          ctx.lineTo(Math.cos(a + step * 0.7) * innerR, Math.sin(a + step * 0.7) * innerR);
+        }
+        ctx.closePath();
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        // 中心穴
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.32, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // プレイヤー（翼を持つ時計の使い）描画
+      function drawPlayer() {
+        // 軌跡
+        player.trail.forEach((t, idx) => {
+          if (t.alpha <= 0) return;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, player.radius * (idx / player.trail.length) * 0.85, 0, Math.PI * 2);
+          ctx.fillStyle = isAnotherWorld
+            ? `rgba(0, 245, 212, ${t.alpha * 0.35})`
+            : `rgba(255, 215, 0, ${t.alpha * 0.35})`;
+          ctx.fill();
+        });
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+
+        // 【翼】左右の羽根を描画（残り羽根数に応じて輝きが変化）
+        const wingColor = player.feathers > 0
+          ? (isAnotherWorld ? '#00f5d4' : '#fff8e7')
+          : 'rgba(150, 150, 150, 0.45)';
+
+        for (let side of [-1, 1]) {
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.rotate(player.wingAngle - 0.25);
+          ctx.beginPath();
+          ctx.moveTo(4, 0);
+          ctx.quadraticCurveTo(22, -18, 32, -4);
+          ctx.quadraticCurveTo(22, 6, 14, 4);
+          ctx.quadraticCurveTo(18, 12, 6, 8);
+          ctx.closePath();
+          ctx.fillStyle = wingColor;
+          ctx.shadowColor = isAnotherWorld ? '#00f5d4' : '#ffd700';
+          ctx.shadowBlur = player.feathers > 0 ? 12 : 0;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // コアボディ（懐中時計モチーフのキャラクター）
+        ctx.beginPath();
+        ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+        ctx.fillStyle = isAnotherWorld ? '#1b0633' : '#2b1d0e';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = isAnotherWorld ? '#ff007f' : '#ffd700';
+        ctx.stroke();
+
+        // 顔の時計針（目）
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -7);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(6, 2);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // メイン描画ループ
+      function draw() {
+        ctx.save();
+
+        // 画面揺れ適用
+        if (shakeTime > 0) {
+          const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+          const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+          ctx.translate(sx, sy);
+        }
+
+        // 1. 背景描画（表の世界：セピア＆ゴールド / 別世界：ディープネオン異界）
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        if (!isAnotherWorld) {
+          bgGrad.addColorStop(0, '#1c130b');
+          bgGrad.addColorStop(0.5, '#2d1e12');
+          bgGrad.addColorStop(1, '#120b06');
+        } else {
+          bgGrad.addColorStop(0, '#090218');
+          bgGrad.addColorStop(0.5, '#190836');
+          bgGrad.addColorStop(1, '#051626');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // 背景の巨大時計盤シルエット
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.48);
+        ctx.strokeStyle = isAnotherWorld
+          ? 'rgba(0, 245, 212, 0.12)'
+          : 'rgba(212, 175, 55, 0.12)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, W * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 12時間の目盛りと現在の時針
+        for (let h = 1; h <= 12; h++) {
+          const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
+          const r1 = W * 0.37;
+          const r2 = W * 0.41;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+          ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+          ctx.strokeStyle = h === clockHour
+            ? (isAnotherWorld ? '#ff007f' : '#ffd700')
+            : (isAnotherWorld ? 'rgba(0, 245, 212, 0.18)' : 'rgba(212, 175, 55, 0.18)');
+          ctx.lineWidth = h === clockHour ? 6 : 2;
+          ctx.stroke();
+        }
+        // 巨大な時針
+        const handAngle = (clockHour / 12) * Math.PI * 2 - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(handAngle) * (W * 0.32), Math.sin(handAngle) * (W * 0.32));
+        ctx.strokeStyle = isAnotherWorld
+          ? 'rgba(255, 0, 127, 0.25)'
+          : 'rgba(255, 215, 0, 0.22)';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+
+        // 背景の装飾歯車
+        bgGears.forEach(g => {
+          drawGear(
+            g.x,
+            g.y,
+            g.r,
+            g.teeth,
+            g.angle,
+            null,
+            isAnotherWorld ? 'rgba(155, 93, 229, 0.14)' : 'rgba(212, 175, 55, 0.1)'
+          );
+        });
+
+        // 2. 振り子時計の描画
+        pendulums.forEach(p => {
+          // 支点（天井の時計軸）
+          ctx.beginPath();
+          ctx.arc(p.pivotX, p.pivotY, 7, 0, Math.PI * 2);
+          ctx.fillStyle = isAnotherWorld ? '#9b5de5' : '#b8860b';
+          ctx.fill();
+
+          // 振り子のロッド（鎖・棒）
+          ctx.beginPath();
+          ctx.moveTo(p.pivotX, p.pivotY);
+          ctx.lineTo(p.bobX, p.bobY);
+          ctx.strokeStyle = p.isGolden
+            ? '#ffd700'
+            : (isAnotherWorld ? 'rgba(0, 245, 212, 0.75)' : 'rgba(230, 190, 110, 0.75)');
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // キャッチ可能範囲のガイドリング（未取得のもの）
+          if (!p.used) {
+            ctx.beginPath();
+            ctx.arc(p.bobX, p.bobY, p.grabRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = p.isGolden
+              ? 'rgba(255, 215, 0, 0.38)'
+              : (isAnotherWorld ? 'rgba(0, 245, 212, 0.28)' : 'rgba(255, 255, 255, 0.2)');
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // 振り子の重り（ボブ）
+          ctx.beginPath();
+          ctx.arc(p.bobX, p.bobY, 15, 0, Math.PI * 2);
+          ctx.fillStyle = p.isGolden
+            ? '#ffd700'
+            : (isAnotherWorld ? '#ff007f' : '#d4a348');
+          ctx.shadowColor = p.isGolden ? '#ffd700' : (isAnotherWorld ? '#ff007f' : '#d4a348');
+          ctx.shadowBlur = 12;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.beginPath();
+          ctx.arc(p.bobX, p.bobY, 8, 0, Math.PI * 2);
+          ctx.fillStyle = '#1a1108';
+          ctx.fill();
+        });
+
+        // 3. 時空の欠片（アイテム）描画
+        shards.forEach(s => {
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.pulse * 0.5);
+          const scale = 1 + Math.sin(s.pulse) * 0.15;
+          ctx.scale(scale, scale);
+
+          ctx.beginPath();
+          ctx.moveTo(0, -s.r);
+          ctx.lineTo(s.r * 0.75, 0);
+          ctx.lineTo(0, s.r);
+          ctx.lineTo(-s.r * 0.75, 0);
+          ctx.closePath();
+          ctx.fillStyle = isAnotherWorld ? '#00f5d4' : '#72efdd';
+          ctx.shadowColor = '#00f5d4';
+          ctx.shadowBlur = 12;
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // 4. 障害物描画（表の世界：トゲ歯車 / 別世界：異界の浮遊目玉）
+        obstacles.forEach(ob => {
+          if (!isAnotherWorld) {
+            drawGear(ob.x, ob.y, ob.r, 10, ob.angle, '#8c2d19', '#ff6b35');
+          } else {
+            // 別世界のユーモア＆不気味な「浮遊目玉」
+            ctx.save();
+            ctx.translate(ob.x, ob.y);
+            ctx.beginPath();
+            ctx.arc(0, 0, ob.r, 0, Math.PI * 2);
+            ctx.fillStyle = '#f8f9fa';
+            ctx.shadowColor = '#ff007f';
+            ctx.shadowBlur = 14;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ff007f';
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // プレイヤーを睨む瞳孔
+            const lookAng = Math.atan2(player.y - ob.y, player.x - ob.x);
+            ctx.beginPath();
+            ctx.arc(Math.cos(lookAng) * 5, Math.sin(lookAng) * 5, ob.r * 0.42, 0, Math.PI * 2);
+            ctx.fillStyle = '#3a0ca3';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(Math.cos(lookAng) * 6, Math.sin(lookAng) * 6, ob.r * 0.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#000';
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+
+        // 5. プレイヤー描画
+        if (gameState === 'PLAYING') {
+          drawPlayer();
+        }
+
+        // 6. パーティクル描画
+        particles.forEach(pt => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.translate(pt.x, pt.y);
+          if (pt.type === 'feather') {
+            ctx.rotate(pt.rot);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pt.size, pt.size * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+
+        // 7. 実況向けフローティングテキスト
+        floatingTexts.forEach(ft => {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+          ctx.font = `900 ${ft.size}px "Zen Kaku Gothic New", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        });
+
+        // 8. ゲーム中HUD（上部ステータスバー）
+        if (gameState === 'PLAYING') {
+          drawHUD();
+        }
+
+        // 9. 次元転移バナー演出
+        if (worldBannerTimer > 0) {
+          ctx.save();
+          const alpha = Math.min(1, worldBannerTimer * 2);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+          ctx.fillRect(0, H * 0.22 - 34, W, 68);
+          ctx.strokeStyle = isAnotherWorld ? '#00f5d4' : '#ffd700';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-2, H * 0.22 - 34, W + 4, 68);
+
+          ctx.textAlign = 'center';
+          ctx.font = '900 20px "Shippori Mincho", serif';
+          ctx.fillStyle = isAnotherWorld ? '#00f5d4' : '#ffd700';
+          ctx.fillText(worldBannerText, W * 0.5, H * 0.22 - 4);
+
+          ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(worldBannerSub, W * 0.5, H * 0.22 + 20);
+          ctx.restore();
+        }
+
+        // 10. 画面フラッシュ
+        if (flashAlpha > 0) {
+          ctx.fillStyle = flashColor;
+          ctx.globalAlpha = flashAlpha;
+          ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+      }
+
+      // HUD描画（スコア・時計の針・翼スタミナ・世界状態）
+      function drawHUD() {
+        // 左上：スコア＆コンボ
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.font = '700 11px "Zen Kaku Gothic New", sans-serif';
+        ctx.fillStyle = isAnotherWorld ? '#00f5d4' : '#d4af37';
+        ctx.fillText(isAnotherWorld ? '🌀 別世界（反重力）' : '🕰️ 表の世界（歯車）', 16, 26);
+
+        ctx.font = '900 28px "Zen Kaku Gothic New", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,0.8)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(Math.floor(score).toLocaleString(), 16, 54);
+
+        if (combo > 1) {
+          ctx.font = '900 14px "Zen Kaku Gothic New", sans-serif';
+          ctx.fillStyle = '#ffbe0b';
+          ctx.fillText(`${combo} COMBO!`, 16, 74);
+        }
+
+        // 中央上：時計の現在時刻（12時で別世界反転！）
+        const clockX = W * 0.5;
+        const clockY = 40;
+        ctx.beginPath();
+        ctx.arc(clockX, clockY, 22, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(15, 10, 20, 0.78)';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = clockHour >= 11 ? '#ff006e' : (isAnotherWorld ? '#00f5d4' : '#ffd700');
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '900 14px "Shippori Mincho", serif';
+        ctx.fillStyle = clockHour >= 11 ? '#ff4d6d' : '#ffffff';
+        ctx.fillText(`${clockHour}時`, clockX, clockY + 5);
+
+        // 下部中央：翼スタミナ（羽根アイコン3枚）
+        const wingHudY = H - 34;
+        ctx.fillStyle = 'rgba(10, 8, 15, 0.68)';
+        ctx.beginPath();
+        ctx.roundRect(W * 0.5 - 78, wingHudY - 18, 156, 36, 18);
+        ctx.fill();
+
+        for (let i = 0; i < player.maxFeathers; i++) {
+          const fx = W * 0.5 - 42 + i * 42;
+          const active = i < player.feathers;
+          ctx.font = '18px sans-serif';
+          ctx.globalAlpha = active ? 1.0 : 0.22;
+          ctx.fillText('🪽', fx, wingHudY + 6);
+        }
+        ctx.restore();
+      }
+
+      // アニメーションループ開始
+      let lastTime = performance.now();
+      function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        update(dt);
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = () => {
+        resizeCanvas();
+        initBgObjects();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
