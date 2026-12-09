@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>モルフォ蝶は生活感に耐えられない</title>
+  <style>
+    /* ==========================================================================
+       ベースレイアウト・スマホ縦画面最適化（Koderプレビュー対応）
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #070b19;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      color: #f0f6ff;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      height: 100%;
+      max-height: 920px;
+      background: linear-gradient(180deg, #0b1536 0%, #14285c 50%, #1d356e 100%);
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(0, 170, 255, 0.25);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       HUD（上部ステータスバー）
+       ========================================================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 14px 8px;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: linear-gradient(180deg, rgba(6, 11, 28, 0.85) 0%, rgba(6, 11, 28, 0) 100%);
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .floor-badge {
+      background: rgba(14, 34, 78, 0.85);
+      border: 1px solid rgba(110, 210, 255, 0.45);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #8ee3ff;
+      letter-spacing: 0.04em;
+      box-shadow: 0 2px 10px rgba(0, 180, 255, 0.2);
+      white-space: nowrap;
+    }
+
+    .score-box {
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .score-label {
+      font-size: 10px;
+      color: #9ec5ff;
+      letter-spacing: 0.08em;
+    }
+
+    .score-value {
+      font-size: 20px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(80, 210, 255, 0.8);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    #sound-btn {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 神秘ゲージ（モルフォ蝶のHP） */
+    .gauge-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .gauge-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #7ce8ff;
+      white-space: nowrap;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+
+    .gauge-bar-bg {
+      flex: 1;
+      height: 11px;
+      background: rgba(0, 0, 0, 0.55);
+      border-radius: 999px;
+      border: 1px solid rgba(130, 220, 255, 0.4);
+      overflow: hidden;
+      position: relative;
+    }
+
+    #mystique-bar {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #0077ff, #00e5ff, #b8ffff);
+      border-radius: 999px;
+      transition: width 0.12s ease-out, background 0.2s;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.8);
+    }
+
+    /* タンポポ種飛ばしチャージゲージ */
+    .seed-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seed-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffe875;
+      white-space: nowrap;
+    }
+
+    .seed-bar-bg {
+      flex: 1;
+      height: 7px;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 999px;
+      border: 1px solid rgba(255, 232, 117, 0.35);
+      overflow: hidden;
+    }
+
+    #seed-bar {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #f5b700, #fff07c);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    /* ==========================================================================
+       オーバーレイ画面（タイトル・ゲームオーバー）
+       ========================================================================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 35%, rgba(18, 42, 96, 0.92), rgba(6, 10, 26, 0.97));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px 20px;
+      text-align: center;
+      z-index: 20;
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s ease;
+    }
+
+    .hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sub-tag {
+      display: inline-block;
+      background: rgba(0, 217, 255, 0.16);
+      border: 1px solid rgba(0, 217, 255, 0.5);
+      color: #8cf0ff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      letter-spacing: 0.08em;
+    }
+
+    h1.game-title {
+      font-size: 27px;
+      font-weight: 900;
+      line-height: 1.3;
+      margin-bottom: 14px;
+      background: linear-gradient(135deg, #ffffff 10%, #6ee7ff 50%, #3b82f6 90%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(0, 170, 255, 0.45));
+    }
+
+    .lore-card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      width: 100%;
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.65;
+      color: #dce9ff;
+    }
+
+    .lore-card strong {
+      color: #7ee8ff;
+    }
+
+    .lore-card .warn {
+      color: #ff9c8a;
+      font-weight: 700;
+    }
+
+    .lore-card .dandelion {
+      color: #ffe875;
+      font-weight: 700;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+      margin-bottom: 22px;
+    }
+
+    .ctrl-item {
+      background: rgba(12, 26, 62, 0.85);
+      border: 1px solid rgba(130, 200, 255, 0.25);
+      border-radius: 12px;
+      padding: 10px 8px;
+      font-size: 12px;
+    }
+
+    .ctrl-icon {
+      font-size: 22px;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .ctrl-head {
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+
+    .ctrl-desc {
+      font-size: 11px;
+      color: #a9c7f5;
+      line-height: 1.35;
+    }
+
+    .primary-btn {
+      width: 100%;
+      max-width: 280px;
+      padding: 15px 24px;
+      border: none;
+      border-radius: 999px;
+      font-size: 17px;
+      font-weight: 900;
+      color: #06122b;
+      background: linear-gradient(135deg, #fff380 0%, #6ee7ff 50%, #38bdf8 100%);
+      box-shadow: 0 8px 25px rgba(56, 189, 248, 0.5);
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      transition: transform 0.1s ease;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* リザルト・敗因カード */
+    .gameover-badge {
+      background: rgba(255, 82, 82, 0.2);
+      border: 1px solid #ff6b6b;
+      color: #ff9e9e;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .death-reason-box {
+      background: rgba(255, 75, 75, 0.12);
+      border: 2px dashed rgba(255, 130, 110, 0.6);
+      border-radius: 16px;
+      padding: 14px 16px;
+      width: 100%;
+      margin: 10px 0 16px;
+    }
+
+    .death-label {
+      font-size: 11px;
+      color: #ffaba0;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .death-text {
+      font-size: 16px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.45;
+    }
+
+    .result-stats {
+      display: flex;
+      justify-content: space-around;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .stat-k {
+      font-size: 11px;
+      color: #9ec5ff;
+    }
+
+    .stat-v {
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    .rank-pill {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffe875;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 上部HUD -->
+    <div id="hud">
+      <div class="hud-top-row">
+        <div class="floor-badge" id="floor-display">1F 玄関の靴箱エリア</div>
+        <div class="score-box">
+          <div class="score-label">幻想スコア</div>
+          <div class="score-value" id="score-display">0</div>
+        </div>
+        <button id="sound-btn" aria-label="音声切替">🔊</button>
+      </div>
+
+      <div class="gauge-container">
+        <span class="gauge-title">🦋 神秘度</span>
+        <div class="gauge-bar-bg">
+          <div id="mystique-bar"></div>
+        </div>
+      </div>
+
+      <div class="seed-row">
+        <span class="seed-title">🌼 綿毛バースト</span>
+        <div class="seed-bar-bg">
+          <div id="seed-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="overlay">
+      <span class="sub-tag">構造色サバイバル・アクション</span>
+      <h1 class="game-title">モルフォ蝶は<br>生活感に耐えられない</h1>
+
+      <div class="lore-card">
+        世界で最も美しい構造色を持つ<strong>モルフォ蝶</strong>は、極度の潔癖症。
+        <span class="warn">「半額弁当」「湿ったバスタオル」「使いかけの歯磨き粉」</span>などの<strong>生活感</strong>に触れると、鱗粉が剥がれて現実へ引き戻されてしまう！<br>
+        あなたは1本の<span class="dandelion">タンポポの綿毛</span>となり、風を起こして蝶を青空へ護衛せよ！
+      </div>
+
+      <div class="controls-grid">
+        <div class="ctrl-item">
+          <span class="ctrl-icon">🌬️</span>
+          <div class="ctrl-head">ドラッグで風おこし</div>
+          <div class="ctrl-desc">綿毛を動かして気流で蝶を誘導＆軽い物を弾く</div>
+        </div>
+        <div class="ctrl-item">
+          <span class="ctrl-icon">💥</span>
+          <div class="ctrl-head">タップで種飛ばし</div>
+          <div class="ctrl-desc">周囲の「生活感」を一斉に吹き飛ばす！</div>
+        </div>
+      </div>
+
+      <button id="start-btn" class="primary-btn">幻想の旅を始める</button>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <span class="gameover-badge">現実への引き戻し完了</span>
+      <h2 style="font-size: 22px; font-weight: 900; color: #fff;">構造色、喪失——。</h2>
+
+      <div class="death-reason-box">
+        <div class="death-label">▼ 今回の致命的な生活感</div>
+        <div class="death-text" id="death-reason-text">半額シールを貼られて現実を知った</div>
+      </div>
+
+      <div class="result-stats">
+        <div class="stat-col">
+          <span class="stat-k">最終幻想スコア</span>
+          <span class="stat-v" id="final-score">0</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-k">到達エリア</span>
+          <span class="stat-v" id="final-floor">1F</span>
+        </div>
+      </div>
+
+      <div class="rank-pill" id="rank-display">称号：庶民派のサナギ</div>
+
+      <button id="retry-btn" class="primary-btn">もう一度、幻想へ</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * Web Audio API サウンドエンジン（BGM＆効果音すべてコード生成）
+     * ============================================================================
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.bgmTimer = null;
+        this.step = 0;
+        this.isDanger = false;
+        this.isPlaying = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted) {
+          this.stopBGM();
+        } else if (this.isPlaying) {
+          this.startBGM();
+        }
+        return this.muted;
+      }
+
+      // 幻想的なワルツ風アルペジオBGM
+      startBGM() {
+        this.isPlaying = true;
+        if (this.muted || !this.ctx) return;
+        this.stopBGM();
+        this.isPlaying = true;
+
+        // 幻想的なリディアン・スケール風の周波数配列
+        const notesNormal = [
+          261.63, 329.63, 392.00, 493.88, 587.33, 493.88,
+          293.66, 369.99, 440.00, 554.37, 659.25, 554.37,
+          246.94, 329.63, 392.00, 493.88, 587.33, 493.88,
+          220.00, 261.63, 329.63, 392.00, 493.88, 392.00
+        ];
+
+        const playStep = () => {
+          if (this.muted || !this.isPlaying || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const freq = notesNormal[this.step % notesNormal.length] * (this.isDanger ? 1.06 : 1.0);
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = this.isDanger ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.045, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.38);
+
+          // 3拍子ごとに低音ベース
+          if (this.step % 3 === 0) {
+            const bass = this.ctx.createOscillator();
+            const bGain = this.ctx.createGain();
+            bass.type = 'sine';
+            bass.frequency.setValueAtTime(freq * 0.5, now);
+            bGain.gain.setValueAtTime(0.001, now);
+            bGain.gain.exponentialRampToValueAtTime(0.05, now + 0.04);
+            bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.55);
+            bass.connect(bGain);
+            bGain.connect(this.ctx.destination);
+            bass.start(now);
+            bass.stop(now + 0.58);
+          }
+
+          this.step++;
+          const interval = this.isDanger ? 175 : 235;
+          this.bgmTimer = setTimeout(playStep, interval);
+        };
+
+        playStep();
+      }
+
+      stopBGM() {
+        this.isPlaying = false;
+        if (this.bgmTimer) {
+          clearTimeout(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+
+      // タンポポ種飛ばしバースト音
+      playSeedBurst() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // キラキラ上昇音
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + idx * 0.035);
+          osc.frequency.exponentialRampToValueAtTime(f * 1.4, now + idx * 0.035 + 0.18);
+
+          gain.gain.setValueAtTime(0.09, now + idx * 0.035);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.035 + 0.22);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.035);
+          osc.stop(now + idx * 0.035 + 0.24);
+        });
+      }
+
+      // 綿毛で軽い生活感を弾いた音
+      playDeflect() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(860, now + 0.12);
+
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+
+      // ギリギリ回避（構造色ボーナス）音
+      playNearMiss() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1174.66, now);
+        osc.frequency.setValueAtTime(1567.98, now + 0.06);
+
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+
+      // 生活感被弾（不協和音＆ドスン音）
+      playDomesticHit() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 重い現実音
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc2.type = 'square';
+        osc1.frequency.setValueAtTime(145, now);
+        osc1.frequency.exponentialRampToValueAtTime(48, now + 0.35);
+        osc2.frequency.setValueAtTime(153, now);
+        osc2.frequency.exponentialRampToValueAtTime(42, now + 0.35);
+
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 0.4);
+        osc2.stop(now + 0.4);
+      }
+
+      // ゲームオーバー音
+      playGameOver() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [330, 311, 293, 220].forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now + i * 0.16);
+          gain.gain.setValueAtTime(0.09, now + i * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.16);
+          osc.stop(now + i * 0.16 + 0.38);
+        });
+      }
+    }
+
+    /**
+     * ============================================================================
+     * ゲーム定数・生活感データ定義
+     * ============================================================================
+     */
+    const FLOORS = [
+      { minScore: 0,     name: '1F 玄関の靴箱エリア',     bgTop: '#0b1536', bgBot: '#1d356e' },
+      { minScore: 1500,  name: '2F ベランダの洗濯物地獄', bgTop: '#101d4a', bgBot: '#274685' },
+      { minScore: 3500,  name: '3F 深夜の生活感キッチン', bgTop: '#161b47', bgBot: '#363275' },
+      { minScore: 6500,  name: '4F 散らかったワンルーム', bgTop: '#1b1642', bgBot: '#472d6e' },
+      { minScore: 10000, name: '最上階 幻想の成層圏',     bgTop: '#071c3d', bgBot: '#0ea5e9' }
+    ];
+
+    // 生活感アイテム（軽量級はタンポポの綿毛体当たりで弾き返せる！）
+    const DOMESTIC_ITEMS = [
+      {
+        id: 'clothespin',
+        name: '洗濯バサミ',
+        tag: '生活感・小',
+        radius: 20,
+        damage: 18,
+        heavy: false,
+        color: '#60a5fa',
+        deathMsg: '指を挟むタイプの洗濯バサミに挟まれ、現実の痛みを知った。'
+      },
+      {
+        id: 'receipt',
+        name: 'くしゃくしゃのレシート',
+        tag: '税率8%の現実',
+        radius: 22,
+        damage: 20,
+        heavy: false,
+        color: '#f8fafc',
+        deathMsg: '「もやし 29円」の印字を見てしまい、構造色の輝きが消えた。'
+      },
+      {
+        id: 'toothpaste',
+        name: '使いかけ歯磨き粉',
+        tag: '生活感・中',
+        radius: 26,
+        damage: 28,
+        heavy: true,
+        color: '#34d399',
+        deathMsg: 'お尻から無理やり絞り出された歯磨き粉に触れ、精神が崩壊した。'
+      },
+      {
+        id: 'bento',
+        name: '半額シール弁当',
+        tag: '19時過ぎの哀愁',
+        radius: 30,
+        damage: 35,
+        heavy: true,
+        color: '#fbbf24',
+        deathMsg: '羽に「半額」の赤いシールを貼られ、安売りされた気分になった。'
+      },
+      {
+        id: 'towel',
+        name: '生乾きのバスタオル',
+        tag: '部屋干し臭',
+        radius: 34,
+        damage: 42,
+        heavy: true,
+        color: '#f472b6',
+        deathMsg: '生乾きの湿ったバスタオルに絡まり、鱗粉が全部ふやけた。'
+      },
+      {
+        id: 'slipper',
+        name: '片方だけのスリッパ',
+        tag: '生活感・重',
+        radius: 28,
+        damage: 32,
+        heavy: true,
+        color: '#fb923c',
+        deathMsg: '裏側がちょっと黒ずんだスリッパに直撃し、夢から覚めた。'
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * メインゲームクラス
+     * ============================================================================
+     */
+    class MorphoGame {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.wrapper = document.getElementById('game-wrapper');
+        this.sound = new SoundEngine();
+
+        // UI要素
+        this.hudFloor = document.getElementById('floor-display');
+        this.hudScore = document.getElementById('score-display');
+        this.mystiqueBar = document.getElementById('mystique-bar');
+        this.seedBar = document.getElementById('seed-bar');
+        this.titleScreen = document.getElementById('title-screen');
+        this.gameoverScreen = document.getElementById('gameover-screen');
+
+        // ゲーム状態
+        this.state = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+        this.width = 360;
+        this.height = 640;
+        this.lastTime = 0;
+        this.elapsed = 0;
+        this.score = 0;
+        this.floorIndex = 0;
+        this.hitStopTimer = 0;
+        this.shakeTimer = 0;
+        this.shakeIntensity = 0;
+        this.feverTimer = 0;
+
+        // タンポポの綿毛（プレイヤー）
+        this.dandelion = {
+          x: 180,
+          y: 460,
+          vx: 0,
+          vy: 0,
+          targetX: 180,
+          targetY: 460,
+          radius: 26,
+          seedCharge: 100, // 0〜100
+          burstAnim: 0
+        };
+
+        // モルフォ蝶（護衛対象）
+        this.morpho = {
+          x: 180,
+          y: 280,
+          vx: 0,
+          vy: 0,
+          radius: 22,
+          mystique: 100, // 0〜100
+          wingPhase: 0,
+          hueOffset: 0,
+          invincibleTimer: 0,
+          wanderAngle: 0
+        };
+
+        // エンティティ配列
+        this.enemies = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.bgStars = [];
+        this.windLines = [];
+
+        this.spawnTimer = 0;
+        this.waveTimer = 0;
+        this.lastHitReason = DOMESTIC_ITEMS[0].deathMsg;
+
+        // ポインター入力管理
+        this.isPointerDown = false;
+        this.pointerDownTime = 0;
+        this.pointerStartPos = { x: 0, y: 0 };
+
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.bindEvents();
+        this.initBackground();
+      }
+
+      resize() {
+        const rect = this.wrapper.getBoundingClientRect();
+        this.width = rect.width;
+        this.height = rect.height;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = this.width * dpr;
+        this.canvas.height = this.height * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      initBackground() {
+        this.bgStars = [];
+        for (let i = 0; i < 45; i++) {
+          this.bgStars.push({
+            x: Math.random() * this.width,
+            y: Math.random() * this.height,
+            size: Math.random() * 2.2 + 0.6,
+            speed: Math.random() * 25 + 12,
+            alpha: Math.random() * 0.6 + 0.2
+          });
+        }
+      }
+
+      bindEvents() {
+        const getPos = (e) => {
+          const rect = this.canvas.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          return {
+            x: Math.max(24, Math.min(this.width - 24, clientX - rect.left)),
+            y: Math.max(70, Math.min(this.height - 30, clientY - rect.top))
+          };
+        };
+
+        const onStart = (e) => {
+          if (this.state !== 'PLAYING') return;
+          const pos = getPos(e);
+          this.isPointerDown = true;
+          this.pointerDownTime = performance.now();
+          this.pointerStartPos = { ...pos };
+          this.dandelion.targetX = pos.x;
+          this.dandelion.targetY = pos.y;
+        };
+
+        const onMove = (e) => {
+          if (this.state !== 'PLAYING' || !this.isPointerDown) return;
+          const pos = getPos(e);
+          this.dandelion.targetX = pos.x;
+          this.dandelion.targetY = pos.y;
+        };
+
+        const onEnd = (e) => {
+          if (this.state !== 'PLAYING' || !this.isPointerDown) return;
+          this.isPointerDown = false;
+          const dt = performance.now() - this.pointerDownTime;
+          const dx = this.dandelion.targetX - this.pointerStartPos.x;
+          const dy = this.dandelion.targetY - this.pointerStartPos.y;
+          const dist = Math.hypot(dx, dy);
+
+          // 素早いタップ（移動距離が小さい）でタンポポ種飛ばしバースト発動！
+          if (dt < 260 && dist < 24) {
+            this.triggerSeedBurst();
+          }
+        };
+
+        this.canvas.addEventListener('mousedown', onStart);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+
+        this.canvas.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          onStart(e);
+        }, { passive: false });
+        this.canvas.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          onMove(e);
+        }, { passive: false });
+        this.canvas.addEventListener('touchend', (e) => {
+          e.preventDefault();
+          onEnd(e);
+        }, { passive: false });
+
+        // ボタン類
+        document.getElementById('start-btn').addEventListener('click', () => {
+          this.sound.init();
+          this.startGame();
+        });
+
+        document.getElementById('retry-btn').addEventListener('click', () => {
+          this.sound.init();
+          this.startGame();
+        });
+
+        document.getElementById('sound-btn').addEventListener('click', () => {
+          this.sound.init();
+          const muted = this.sound.toggleMute();
+          document.getElementById('sound-btn').textContent = muted ? '🔇' : '🔊';
+        });
+      }
+
+      startGame() {
+        this.state = 'PLAYING';
+        this.score = 0;
+        this.elapsed = 0;
+        this.floorIndex = 0;
+        this.feverTimer = 0;
+        this.hitStopTimer = 0;
+        this.shakeTimer = 0;
+
+        this.dandelion.x = this.width * 0.5;
+        this.dandelion.y = this.height * 0.72;
+        this.dandelion.targetX = this.dandelion.x;
+        this.dandelion.targetY = this.dandelion.y;
+        this.dandelion.vx = 0;
+        this.dandelion.vy = 0;
+        this.dandelion.seedCharge = 100;
+        this.dandelion.burstAnim = 0;
+
+        this.morpho.x = this.width * 0.5;
+        this.morpho.y = this.height * 0.42;
+        this.morpho.vx = 0;
+        this.morpho.vy = 0;
+        this.morpho.mystique = 100;
+        this.morpho.invincibleTimer = 1.0;
+
+        this.enemies = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.windLines = [];
+        this.spawnTimer = 0.6;
+        this.waveTimer = 14;
+
+        this.titleScreen.classList.add('hidden');
+        this.gameoverScreen.classList.add('hidden');
+
+        this.sound.startBGM();
+        this.addFloatingText(this.morpho.x, this.morpho.y - 40, '構造色、展開！', '#7ee8ff', 18);
+      }
+
+      // タンポポの種飛ばしバースト（周囲の生活感を一掃）
+      triggerSeedBurst() {
+        if (this.dandelion.seedCharge < 100) {
+          this.addFloatingText(this.dandelion.x, this.dandelion.y - 30, '綿毛チャージ中…', '#ffe875', 13);
+          return;
+        }
+
+        this.dandelion.seedCharge = 0;
+        this.dandelion.burstAnim = 1.0;
+        this.sound.playSeedBurst();
+        this.triggerShake(8, 0.25);
+
+        const burstRadius = 155;
+        let blownCount = 0;
+
+        // 放射状にタンポポの種パーティクルを放出
+        for (let i = 0; i < 28; i++) {
+          const ang = (Math.PI * 2 * i) / 28 + Math.random() * 0.2;
+          const spd = 160 + Math.random() * 180;
+          this.particles.push({
+            x: this.dandelion.x,
+            y: this.dandelion.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.75,
+            maxLife: 0.75,
+            size: 4,
+            type: 'seed'
+          });
+        }
+
+        // 範囲内の生活感アイテムを吹き飛ばす
+        this.enemies.forEach((en) => {
+          const dx = en.x - this.dandelion.x;
+          const dy = en.y - this.dandelion.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < burstRadius + en.radius) {
+            const angle = Math.atan2(dy, dx);
+            en.vx = Math.cos(angle) * 520;
+            en.vy = Math.sin(angle) * 520 - 150;
+            en.blownAway = true;
+            blownCount++;
+          }
+        });
+
+        // 蝶にも優しい上昇気流を与える
+        const mdx = this.morpho.x - this.dandelion.x;
+        const mdy = this.morpho.y - this.dandelion.y;
+        const mdist = Math.hypot(mdx, mdy);
+        if (mdist < burstRadius + 40) {
+          const ang = Math.atan2(mdy, mdx);
+          this.morpho.vx += Math.cos(ang) * 140;
+          this.morpho.vy += Math.sin(ang) * 140 - 60;
+        }
+
+        if (blownCount > 0) {
+          const bonus = blownCount * 250;
+          this.score += bonus;
+          this.hitStopTimer = 0.05;
+          this.addFloatingText(this.dandelion.x, this.dandelion.y - 45, `生活感一掃！ +${bonus}`, '#fff07c', 20);
+        } else {
+          this.addFloatingText(this.dandelion.x, this.dandelion.y - 35, '綿毛の風！', '#fff07c', 15);
+        }
+      }
+
+      triggerShake(intensity, duration) {
+        this.shakeIntensity = intensity;
+        this.shakeTimer = duration;
+      }
+
+      addFloatingText(x, y, text, color = '#ffffff', size = 16) {
+        this.floatingTexts.push({
+          x,
+          y,
+          text,
+          color,
+          size,
+          life: 1.15,
+          maxLife: 1.15
+        });
+      }
+
+      spawnEnemy(forcedItem = null, customX = null, customVx = null) {
+        // 階層が進むほど重い生活感が出やすくなる
+        const poolMax = Math.min(DOMESTIC_ITEMS.length, 2 + this.floorIndex);
+        const template = forcedItem || DOMESTIC_ITEMS[Math.floor(Math.random() * poolMax)];
+
+        const margin = 36;
+        const x = customX !== null ? customX : margin + Math.random() * (this.width - margin * 2);
+        const speedBase = 115 + this.floorIndex * 24 + Math.random() * 55;
+
+        this.enemies.push({
+          ...template,
+          x,
+          y: -45,
+          vx: customVx !== null ? customVx : (Math.random() - 0.5) * 65,
+          vy: speedBase,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 3.2,
+          blownAway: false,
+          nearMissed: false,
+          deflected: false
+        });
+      }
+
+      // 実況向けイベント：「生活感襲来！」ウェーブ
+      triggerDomesticAmbush() {
+        this.addFloatingText(this.width * 0.5, this.height * 0.24, '⚠️ 生活感大襲来！ ⚠️', '#ff8a7a', 21);
+        const count = 3 + Math.min(2, this.floorIndex);
+        for (let i = 0; i < count; i++) {
+          const x = (this.width / (count + 1)) * (i + 1);
+          setTimeout(() => {
+            if (this.state === 'PLAYING') {
+              this.spawnEnemy(null, x, (Math.random() - 0.5) * 30);
+            }
+          }, i * 180);
+        }
+      }
+
+      update(dt) {
+        if (this.state !== 'PLAYING') return;
+
+        // ヒットストップ演出
+        if (this.hitStopTimer > 0) {
+          this.hitStopTimer -= dt;
+          return;
+        }
+
+        this.elapsed += dt;
+        if (this.shakeTimer > 0) this.shakeTimer -= dt;
+        if (this.feverTimer > 0) this.feverTimer -= dt;
+
+        // スコア加算（構造色フィーバー中は2倍）
+        const scoreMult = this.feverTimer > 0 ? 2 : 1;
+        this.score += dt * 120 * scoreMult;
+
+        // フロア進行チェック
+        for (let i = FLOORS.length - 1; i >= 0; i--) {
+          if (this.score >= FLOORS[i].minScore) {
+            if (this.floorIndex !== i) {
+              this.floorIndex = i;
+              this.addFloatingText(this.width * 0.5, this.height * 0.3, `突入：${FLOORS[i].name}`, '#8cf0ff', 18);
+              this.sound.playNearMiss();
+            }
+            break;
+          }
+        }
+
+        // 危機状態ならBGMテンポアップ
+        this.sound.isDanger = this.morpho.mystique < 35;
+
+        // 1. タンポポの綿毛の物理更新（ふわふわ追従）
+        const prevDx = this.dandelion.x;
+        const prevDy = this.dandelion.y;
+        const spring = 11.5;
+        this.dandelion.vx = (this.dandelion.targetX - this.dandelion.x) * spring;
+        this.dandelion.vy = (this.dandelion.targetY - this.dandelion.y) * spring;
+        this.dandelion.x += this.dandelion.vx * dt;
+        this.dandelion.y += this.dandelion.vy * dt;
+
+        // 綿毛チャージ回復
+        if (this.dandelion.seedCharge < 100) {
+          this.dandelion.seedCharge = Math.min(100, this.dandelion.seedCharge + dt * 24);
+        }
+        if (this.dandelion.burstAnim > 0) {
+          this.dandelion.burstAnim = Math.max(0, this.dandelion.burstAnim - dt * 2.5);
+        }
+
+        // 綿毛を素早く動かすと「風ライン」が発生
+        const dandSpeed = Math.hypot(this.dandelion.x - prevDx, this.dandelion.y - prevDy) / Math.max(dt, 0.001);
+        if (dandSpeed > 180 && Math.random() < 0.45) {
+          this.windLines.push({
+            x: this.dandelion.x + (Math.random() - 0.5) * 30,
+            y: this.dandelion.y + (Math.random() - 0.5) * 30,
+            vx: this.dandelion.vx * 0.35,
+            vy: this.dandelion.vy * 0.35 - 70,
+            life: 0.4
+          });
+        }
+
+        // 2. モルフォ蝶の挙動（ふらふら舞いながら、タンポポの風の影響を受ける）
+        this.morpho.wingPhase += dt * (this.feverTimer > 0 ? 18 : 12);
+        this.morpho.hueOffset = (this.morpho.hueOffset + dt * 90) % 60;
+        if (this.morpho.invincibleTimer > 0) this.morpho.invincibleTimer -= dt;
+
+        // 蝶特有の気まぐれな水平ゆらぎ
+        this.morpho.wanderAngle += dt * 2.3;
+        const naturalWanderX = Math.sin(this.morpho.wanderAngle) * 75;
+        const naturalWanderY = Math.cos(this.morpho.wanderAngle * 1.4) * 35;
+
+        // タンポポの綿毛からの「風おこし誘導力」
+        const toMorphoX = this.morpho.x - this.dandelion.x;
+        const toMorphoY = this.morpho.y - this.dandelion.y;
+        const distToDand = Math.hypot(toMorphoX, toMorphoY);
+
+        if (distToDand < 145 && distToDand > 1) {
+          // 綿毛が近づくと優しく押し上げつつ、綿毛の移動ベクトルを気流として伝える
+          const pushFactor = (1 - distToDand / 145);
+          this.morpho.vx += (toMorphoX / distToDand) * pushFactor * 260 * dt;
+          this.morpho.vy += (toMorphoY / distToDand) * pushFactor * 220 * dt;
+          this.morpho.vx += this.dandelion.vx * pushFactor * 1.8 * dt;
+          this.morpho.vy += this.dandelion.vy * pushFactor * 1.5 * dt;
+        }
+
+        // 中央付近へ戻ろうとする復元力（画面外に行きすぎないよう制御）
+        const homeY = this.height * 0.36;
+        this.morpho.vx += (naturalWanderX - this.morpho.vx) * 2.2 * dt;
+        this.morpho.vy += ((homeY + naturalWanderY - this.morpho.y) * 2.0 - this.morpho.vy) * 2.4 * dt;
+
+        this.morpho.x += this.morpho.vx * dt;
+        this.morpho.y += this.morpho.vy * dt;
+
+        // 画面端バウンド
+        const padX = 34;
+        if (this.morpho.x < padX) {
+          this.morpho.x = padX;
+          this.morpho.vx = Math.abs(this.morpho.vx) * 0.7;
+        } else if (this.morpho.x > this.width - padX) {
+          this.morpho.x = this.width - padX;
+          this.morpho.vx = -Math.abs(this.morpho.vx) * 0.7;
+        }
+        this.morpho.y = Math.max(85, Math.min(this.height - 90, this.morpho.y));
+
+        // 構造色の鱗粉パーティクル生成
+        if (Math.random() < (this.feverTimer > 0 ? 0.85 : 0.4)) {
+          this.particles.push({
+            x: this.morpho.x + (Math.random() - 0.5) * 24,
+            y: this.morpho.y + (Math.random() - 0.5) * 16,
+            vx: (Math.random() - 0.5) * 25,
+            vy: 30 + Math.random() * 40,
+            life: 0.8,
+            maxLife: 0.8,
+            size: this.feverTimer > 0 ? 3.5 : 2.2,
+            hue: 195 + Math.random() * 35,
+            type: 'scale'
+          });
+        }
+
+        // 3. 生活感アイテムの出現管理
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+          this.spawnEnemy();
+          const interval = Math.max(0.42, 1.25 - this.floorIndex * 0.16 - Math.min(0.3, this.elapsed * 0.004));
+          this.spawnTimer = interval;
+        }
+
+        this.waveTimer -= dt;
+        if (this.waveTimer <= 0) {
+          this.triggerDomesticAmbush();
+          this.waveTimer = Math.max(10, 16 - this.floorIndex);
+        }
+
+        // 4. 生活感アイテムの移動＆当たり判定
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const en = this.enemies[i];
+          en.x += en.vx * dt;
+          en.y += en.vy * dt;
+          en.rot += en.rotSpeed * dt;
+
+          if (en.blownAway) {
+            en.vy += 450 * dt;
+          } else {
+            // 壁反射
+            if (en.x < en.radius + 10 || en.x > this.width - en.radius - 10) {
+              en.vx *= -1;
+            }
+          }
+
+          // タンポポの綿毛との接触判定（軽い生活感なら弾き返せる！）
+          if (!en.blownAway && !en.deflected) {
+            const dDist = Math.hypot(en.x - this.dandelion.x, en.y - this.dandelion.y);
+            if (dDist < en.radius + this.dandelion.radius) {
+              if (!en.heavy) {
+                // 軽量級は綿毛バリアで弾き飛ばす！
+                const ang = Math.atan2(en.y - this.dandelion.y, en.x - this.dandelion.x);
+                en.vx = Math.cos(ang) * 420;
+                en.vy = Math.sin(ang) * 420 - 120;
+                en.blownAway = true;
+                en.deflected = true;
+                this.score += 150;
+                this.sound.playDeflect();
+                this.addFloatingText(en.x, en.y, '綿毛ガード！ +150', '#ffe875', 14);
+              } else {
+                // 重量級は少し押し返すだけ
+                const ang = Math.atan2(en.y - this.dandelion.y, en.x - this.dandelion.x);
+                en.vx += Math.cos(ang) * 140;
+                this.dandelion.vx -= Math.cos(ang) * 180;
+                this.dandelion.vy -= Math.sin(ang) * 180;
+              }
+            }
+          }
+
+          // モルフォ蝶との判定
+          if (!en.blownAway) {
+            const mDist = Math.hypot(en.x - this.morpho.x, en.y - this.morpho.y);
+            const hitDist = en.radius + this.morpho.radius - 4;
+
+            if (mDist < hitDist) {
+              // 生活感に接触！
+              if (this.morpho.invincibleTimer <= 0) {
+                this.morpho.mystique = Math.max(0, this.morpho.mystique - en.damage);
+                this.morpho.invincibleTimer = 0.85;
+                this.feverTimer = 0;
+                this.lastHitReason = en.deathMsg;
+                this.hitStopTimer = 0.07;
+                this.triggerShake(13, 0.35);
+                this.sound.playDomesticHit();
+
+                // 鱗粉が剥がれ落ちるエフェクト
+                for (let p = 0; p < 22; p++) {
+                  const a = Math.random() * Math.PI * 2;
+                  const s = 60 + Math.random() * 180;
+                  this.particles.push({
+                    x: this.morpho.x,
+                    y: this.morpho.y,
+                    vx: Math.cos(a) * s,
+                    vy: Math.sin(a) * s,
+                    life: 0.9,
+                    maxLife: 0.9,
+                    size: 4,
+                    hue: 205,
+                    type: 'scale'
+                  });
+                }
+
+                this.addFloatingText(this.morpho.x, this.morpho.y - 25, `うわっ！${en.name}！！`, '#ff7b7b', 18);
+
+                // 接触した生活感は消える
+                this.enemies.splice(i, 1);
+
+                if (this.morpho.mystique <= 0) {
+                  this.gameOver();
+                  return;
+                }
+                continue;
+              }
+            } else if (!en.nearMissed && mDist < hitDist + 34 && en.y > this.morpho.y) {
+              // ギリギリ幻想回避（ニアミスボーナス＆構造色フィーバー）
+              en.nearMissed = true;
+              this.score += 300;
+              this.feverTimer = 3.2;
+              this.morpho.mystique = Math.min(100, this.morpho.mystique + 5);
+              this.sound.playNearMiss();
+              this.addFloatingText(this.morpho.x, this.morpho.y - 34, 'ギリギリ幻想回避！ +300', '#6ee7ff', 15);
+            }
+          }
+
+          // 画面外削除
+          if (en.y > this.height + 80 || en.y < -160 || en.x < -120 || en.x > this.width + 120) {
+            this.enemies.splice(i, 1);
+          }
+        }
+
+        // 5. パーティクル・背景・テキスト更新
+        this.bgStars.forEach((st) => {
+          st.y += st.speed * dt * (this.feverTimer > 0 ? 2.2 : 1);
+          if (st.y > this.height) {
+            st.y = -5;
+            st.x = Math.random() * this.width;
+          }
+        });
+
+        for (let i = this.windLines.length - 1; i >= 0; i--) {
+          const wl = this.windLines[i];
+          wl.x += wl.vx * dt;
+          wl.y += wl.vy * dt;
+          wl.life -= dt;
+          if (wl.life <= 0) this.windLines.splice(i, 1);
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatingTexts[i];
+          ft.y -= 38 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+        }
+
+        this.updateHUD();
+      }
+
+      updateHUD() {
+        this.hudFloor.textContent = FLOORS[this.floorIndex].name;
+        this.hudScore.textContent = Math.floor(this.score).toLocaleString();
+        this.mystiqueBar.style.width = `${this.morpho.mystique}%`;
+
+        if (this.morpho.mystique < 30) {
+          this.mystiqueBar.style.background = 'linear-gradient(90deg, #ef4444, #f97316)';
+        } else if (this.feverTimer > 0) {
+          this.mystiqueBar.style.background = 'linear-gradient(90deg, #38bdf8, #e879f9, #fef08a)';
+        } else {
+          this.mystiqueBar.style.background = 'linear-gradient(90deg, #0077ff, #00e5ff, #b8ffff)';
+        }
+
+        this.seedBar.style.width = `${this.dandelion.seedCharge}%`;
+      }
+
+      gameOver() {
+        this.state = 'GAMEOVER';
+        this.sound.stopBGM();
+        this.sound.playGameOver();
+
+        const finalScore = Math.floor(this.score);
+        document.getElementById('death-reason-text').textContent = this.lastHitReason;
+        document.getElementById('final-score').textContent = finalScore.toLocaleString();
+        document.getElementById('final-floor').textContent = FLOORS[this.floorIndex].name.split(' ')[0];
+
+        let rank = '称号：庶民派のサナギ';
+        if (finalScore >= 10000) rank = '称号：構造色の守護神（幻想の王）';
+        else if (finalScore >= 6500) rank = '称号：生活感バスターの貴公子';
+        else if (finalScore >= 3500) rank = '称号：意識高い系タンポポ';
+        else if (finalScore >= 1500) rank = '称号：ベランダの逃亡者';
+
+        document.getElementById('rank-display').textContent = rank;
+        this.gameoverScreen.classList.remove('hidden');
+      }
+
+      /**
+       * ==========================================================================
+       * 描画処理（Canvas）
+       * ==========================================================================
+       */
+      draw() {
+        const ctx = this.ctx;
+        ctx.save();
+
+        // 画面シェイク適用
+        if (this.shakeTimer > 0) {
+          const sx = (Math.random() - 0.5) * this.shakeIntensity;
+          const sy = (Math.random() - 0.5) * this.shakeIntensity;
+          ctx.translate(sx, sy);
+        }
+
+        // 背景グラデーション（階層に応じて変化）
+        const floor = FLOORS[this.floorIndex] || FLOORS[0];
+        const grad = ctx.createLinearGradient(0, 0, 0, this.height);
+        grad.addColorStop(0, floor.bgTop);
+        grad.addColorStop(1, floor.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this.width, this.height);
+
+        // 構造色フィーバー時のオーラ背景
+        if (this.feverTimer > 0 && this.state === 'PLAYING') {
+          ctx.save();
+          ctx.globalAlpha = 0.16;
+          const fGrad = ctx.createRadialGradient(
+            this.morpho.x, this.morpho.y, 10,
+            this.morpho.x, this.morpho.y, this.width * 0.8
+          );
+          fGrad.addColorStop(0, '#00f0ff');
+          fGrad.addColorStop(0.5, '#6366f1');
+          fGrad.addColorStop(1, 'transparent');
+          ctx.fillStyle = fGrad;
+          ctx.fillRect(0, 0, this.width, this.height);
+          ctx.restore();
+        }
+
+        // 背景の光の粒
+        this.bgStars.forEach((st) => {
+          ctx.fillStyle = `rgba(180, 230, 255, ${st.alpha})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 風の軌跡ライン
+        this.windLines.forEach((wl) => {
+          ctx.strokeStyle = `rgba(255, 250, 200, ${wl.life * 1.4})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(wl.x, wl.y);
+          ctx.lineTo(wl.x - wl.vx * 0.08, wl.y - wl.vy * 0.08);
+          ctx.stroke();
+        });
+
+        // パーティクル（鱗粉＆タンポポの種）
+        this.particles.forEach((p) => {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          if (p.type === 'scale') {
+            ctx.fillStyle = `hsla(${p.hue}, 100%, 65%, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // タンポポの種
+            ctx.strokeStyle = `rgba(255, 248, 180, ${alpha})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+            ctx.stroke();
+          }
+        });
+
+        // タンポポの綿毛（プレイヤー）描画
+        this.drawDandelion(ctx);
+
+        // モルフォ蝶（護衛対象）描画
+        this.drawMorphoButterfly(ctx);
+
+        // 生活感アイテム描画
+        this.enemies.forEach((en) => this.drawDomesticItem(ctx, en));
+
+        // フローティングテキスト（実況テロップ風）
+        this.floatingTexts.forEach((ft) => {
+          const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.5);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = `900 ${ft.size}px "Hiragino Kaku Gothic ProN", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(5, 10, 25, 0.85)';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      drawDandelion(ctx) {
+        const { x, y, radius, burstAnim, seedCharge } = this.dandelion;
+        ctx.save();
+        ctx.translate(x, y);
+
+        // 風の誘導範囲リング
+        ctx.strokeStyle = seedCharge >= 100
+          ? 'rgba(255, 240, 120, 0.28)'
+          : 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // バースト衝撃波
+        if (burstAnim > 0) {
+          const r = (1 - burstAnim) * 165;
+          ctx.strokeStyle = `rgba(255, 245, 150, ${burstAnim * 0.9})`;
+          ctx.lineWidth = 4 * burstAnim;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // タンポポの種本体（下の茶色い粒）
+        ctx.fillStyle = '#c28538';
+        ctx.beginPath();
+        ctx.ellipse(0, 14, 3, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 軸
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 10);
+        ctx.lineTo(0, -4);
+        ctx.stroke();
+
+        // 放射状の綿毛（冠毛）
+        const fiberCount = 16;
+        for (let i = 0; i < fiberCount; i++) {
+          const ang = -Math.PI * 0.9 + (Math.PI * 0.8 * i) / (fiberCount - 1);
+          const len = radius * (0.85 + (i % 2) * 0.15);
+          const fx = Math.cos(ang) * len;
+          const fy = -4 + Math.sin(ang) * len;
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -4);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath();
+          ctx.arc(fx, fy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      drawMorphoButterfly(ctx) {
+        const { x, y, wingPhase, hueOffset, invincibleTimer } = this.morpho;
+        if (invincibleTimer > 0 && Math.floor(invincibleTimer * 16) % 2 === 0) {
+          return; // ダメージ点滅
+        }
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        // 羽ばたきによる横幅スケール変化
+        const flap = 0.45 + Math.abs(Math.sin(wingPhase)) * 0.55;
+
+        // 構造色の後光
+        const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
+        glow.addColorStop(0, `hsla(${195 + hueOffset}, 100%, 65%, 0.55)`);
+        glow.addColorStop(1, 'transparent');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 左右の翅（構造色グラデーション）
+        [-1, 1].forEach((dir) => {
+          ctx.save();
+          ctx.scale(dir * flap, 1);
+
+          const wingGrad = ctx.createLinearGradient(0, -22, 34, 18);
+          wingGrad.addColorStop(0, `hsl(${215 + hueOffset * 0.4}, 100%, 45%)`);
+          wingGrad.addColorStop(0.5, `hsl(${192 + hueOffset * 0.6}, 100%, 60%)`);
+          wingGrad.addColorStop(1, `hsl(${180 + hueOffset * 0.5}, 100%, 78%)`);
+
+          // 上翅
+          ctx.fillStyle = wingGrad;
+          ctx.strokeStyle = '#071330';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -2);
+          ctx.bezierCurveTo(18, -28, 38, -20, 32, 2);
+          ctx.bezierCurveTo(24, 8, 8, 4, 0, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // 下翅
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(22, 2, 28, 22, 12, 24);
+          ctx.bezierCurveTo(4, 22, 2, 10, 0, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // 構造色のハイライト筋
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(2, -2);
+          ctx.lineTo(24, -12);
+          ctx.moveTo(2, 2);
+          ctx.lineTo(16, 14);
+          ctx.stroke();
+
+          ctx.restore();
+        });
+
+        // 胴体と触角
+        ctx.fillStyle = '#0a142e';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 2.5, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#7ee8ff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-1, -8);
+        ctx.quadraticCurveTo(-7, -18, -10, -16);
+        ctx.moveTo(1, -8);
+        ctx.quadraticCurveTo(7, -18, 10, -16);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      drawDomesticItem(ctx, en) {
+        ctx.save();
+        ctx.translate(en.x, en.y);
+
+        // 回転する生活感アイコン描画
+        ctx.save();
+        ctx.rotate(en.rot);
+
+        if (en.id === 'clothespin') {
+          // 洗濯バサミ
+          ctx.fillStyle = '#60a5fa';
+          ctx.fillRect(-14, -6, 28, 5);
+          ctx.fillRect(-14, 1, 28, 5);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (en.id === 'receipt') {
+          // レシート
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-13, -17, 26, 34);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(-9, -11, 18, 2);
+          ctx.fillRect(-9, -5, 14, 2);
+          ctx.fillRect(-9, 1, 18, 2);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-9, 8, 12, 3);
+        } else if (en.id === 'toothpaste') {
+          // 使いかけの歯磨き粉
+          ctx.fillStyle = '#34d399';
+          ctx.beginPath();
+          ctx.moveTo(-10, -18);
+          ctx.lineTo(10, -18);
+          ctx.lineTo(6, 12);
+          ctx.lineTo(-6, 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-4, 12, 8, 6);
+        } else if (en.id === 'bento') {
+          // 半額弁当
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(-22, -16, 44, 32);
+          ctx.fillStyle = '#facc15'; // 卵焼き
+          ctx.fillRect(-16, -10, 12, 10);
+          ctx.fillStyle = '#b45309'; // 唐揚げ
+          ctx.beginPath();
+          ctx.arc(8, -4, 7, 0, Math.PI * 2);
+          ctx.fill();
+          // 半額シール
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(10, 7, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 8px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('半額', 10, 10);
+        } else if (en.id === 'towel') {
+          // 湿ったバスタオル
+          ctx.fillStyle = '#f472b6';
+          ctx.beginPath();
+          ctx.roundRect(-22, -24, 44, 48, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#fbcfe8';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-18, -20, 36, 40);
+        } else {
+          // スリッパ
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 14, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fed7aa';
+          ctx.fillRect(-13, -6, 26, 12);
+        }
+        ctx.restore();
+
+        // 実況で読み上げやすい「生活感ラベル」をアイテム下に表示
+        ctx.font = '800 11px "Hiragino Kaku Gothic ProN", sans-serif';
+        ctx.textAlign = 'center';
+        const textWidth = ctx.measureText(en.name).width;
+        ctx.fillStyle = 'rgba(10, 15, 30, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(-textWidth / 2 - 6, en.radius + 3, textWidth + 12, 16, 8);
+        ctx.fill();
+
+        ctx.fillStyle = en.heavy ? '#fca5a5' : '#fde047';
+        ctx.fillText(en.name, 0, en.radius + 15);
+
+        ctx.restore();
+      }
+
+      loop(timestamp) {
+        if (!this.lastTime) this.lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+        this.lastTime = timestamp;
+
+        this.update(dt);
+        this.draw();
+
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }
+
+    // 起動処理
+    window.addEventListener('DOMContentLoaded', () => {
+      const game = new MorphoGame();
+      requestAnimationFrame((t) => game.loop(t));
+    });
+  </script>
+</body>
+</html>
