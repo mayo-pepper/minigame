@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>霧中の龍と完璧な目玉焼き</title>
+  <style>
+    /* ==========================================================================
+       ベース設定：スマホ縦画面専用・誤タップ拡大/スクロール完全防止
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      background-color: #090d16;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+      overflow: hidden;
+      background: #0b1120;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* ==========================================================================
+       HUD（上部ステータスバー）
+       ========================================================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: max(12px, env(safe-area-inset-top)) 14px 10px;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: linear-gradient(to bottom, rgba(7, 10, 19, 0.78) 0%, rgba(7, 10, 19, 0) 100%);
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .score-box {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 999px;
+      padding: 4px 14px;
+      backdrop-filter: blur(4px);
+    }
+
+    .score-label {
+      font-size: 11px;
+      color: #fcd34d;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    #score-val {
+      font-size: 20px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow: 0 2px 6px rgba(245, 158, 11, 0.5);
+    }
+
+    #combo-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 900;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+      padding: 2px 8px;
+      border-radius: 999px;
+      transform: scale(0);
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    #combo-badge.active {
+      transform: scale(1);
+    }
+
+    #mute-btn {
+      pointer-events: auto;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.75);
+      color: #f8fafc;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease, background 0.2s;
+    }
+
+    #mute-btn:active {
+      transform: scale(0.9);
+    }
+
+    /* 夜明けゲージ */
+    .sunrise-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .time-tag {
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    .time-tag.night { color: #93c5fd; }
+    .time-tag.dawn { color: #fdba74; }
+
+    .progress-track {
+      flex: 1;
+      height: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      overflow: hidden;
+      position: relative;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+    }
+
+    #sunrise-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #3b82f6 0%, #a855f7 45%, #f97316 80%, #fde047 100%);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.7);
+      transition: width 0.1s linear;
+    }
+
+    /* ==========================================================================
+       オーバーレイ画面（タイトル / リザルト）
+       ========================================================================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 35%, rgba(15, 23, 42, 0.78) 0%, rgba(5, 8, 17, 0.94) 100%);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(165deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
+      border: 1.5px solid rgba(251, 191, 36, 0.4);
+      border-radius: 24px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .subtitle-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #fde047;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1.game-title {
+      margin: 0 0 12px;
+      font-size: 26px;
+      line-height: 1.25;
+      font-weight: 900;
+      background: linear-gradient(180deg, #ffffff 10%, #fde68a 65%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.7));
+    }
+
+    .hero-emblem {
+      font-size: 46px;
+      margin: 4px 0 12px;
+      line-height: 1;
+      filter: drop-shadow(0 4px 12px rgba(251, 191, 36, 0.4));
+      animation: floatEmblem 2.4s ease-in-out infinite;
+    }
+
+    @keyframes floatEmblem {
+      0%, 100% { transform: translateY(0px) rotate(-2deg); }
+      50% { transform: translateY(-6px) rotate(2deg); }
+    }
+
+    .how-to-box {
+      background: rgba(9, 13, 22, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    .how-to-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .how-to-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .how-icon {
+      font-size: 20px;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    .highlight-yellow {
+      color: #fde047;
+      font-weight: 800;
+    }
+
+    .highlight-cyan {
+      color: #7dd3fc;
+      font-weight: 800;
+    }
+
+    .high-score-line {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 16px;
+      font-weight: 700;
+    }
+
+    .high-score-line span {
+      color: #fbbf24;
+      font-size: 15px;
+      font-weight: 900;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 15px 20px;
+      border: none;
+      border-radius: 16px;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #1e1b08;
+      background: linear-gradient(180deg, #fef08a 0%, #facc15 45%, #eab308 100%);
+      box-shadow: 0 6px 0 #a16207, 0 12px 24px rgba(234, 179, 8, 0.4);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .primary-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #a16207, 0 6px 14px rgba(234, 179, 8, 0.35);
+    }
+
+    /* リザルト専用装飾 */
+    .result-badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      margin-bottom: 8px;
+    }
+
+    .result-badge.clear {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      border: 1px solid rgba(74, 222, 128, 0.5);
+    }
+
+    .result-badge.over {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.5);
+    }
+
+    #result-title {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    #result-desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .rank-box {
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 14px;
+    }
+
+    .rank-label {
+      font-size: 11px;
+      color: #fcd34d;
+      font-weight: 700;
+    }
+
+    #result-rank {
+      font-size: 19px;
+      font-weight: 900;
+      color: #fef08a;
+      margin-top: 2px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .stat-cell {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 8px;
+    }
+
+    .stat-cell-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .stat-cell-val {
+      font-size: 18px;
+      font-weight: 900;
+      color: #f8fafc;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- メイン描画キャンバス -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 上部HUD -->
+    <div id="hud">
+      <div class="hud-top-row">
+        <div class="score-box">
+          <span class="score-label">SCORE</span>
+          <span id="score-val">0</span>
+          <span id="combo-badge">x2 COMBO!</span>
+        </div>
+        <button id="mute-btn" aria-label="サウンド切替">🔊</button>
+      </div>
+      <div class="sunrise-wrap">
+        <span class="time-tag night">🌙 深夜</span>
+        <div class="progress-track">
+          <div id="sunrise-bar"></div>
+        </div>
+        <span class="time-tag dawn">☀️ 夜明け</span>
+      </div>
+    </div>
+
+    <!-- タイトルオーバーレイ -->
+    <div id="title-overlay" class="overlay">
+      <div class="card">
+        <div class="subtitle-pill">深夜キッチン・ステルス防衛</div>
+        <h1 class="game-title">霧中の龍と<br>完璧な目玉焼き</h1>
+        <div class="hero-emblem">🐉🪟🍳</div>
+        <div class="how-to-box">
+          <div class="how-to-item">
+            <span class="how-icon">🫧</span>
+            <div><span class="highlight-cyan">曇りガラスをスワイプ</span>して結露を拭き、外に潜む龍の視線を見張ろう！</div>
+          </div>
+          <div class="how-to-item">
+            <span class="how-icon">🍳</span>
+            <div><span class="highlight-yellow">フライパン・黄身をタップ＆スライド</span>して龍の舌から夜明けまで守り抜け！</div>
+          </div>
+        </div>
+        <div class="high-score-line">HIGH SCORE: <span id="title-highscore">0</span></div>
+        <button id="start-btn" class="primary-btn">調理開始 (START)</button>
+      </div>
+    </div>
+
+    <!-- リザルトオーバーレイ -->
+    <div id="result-overlay" class="overlay hidden">
+      <div class="card">
+        <div id="result-badge" class="result-badge clear">SUNRISE CLEAR!</div>
+        <h2 id="result-title">完璧な半熟の夜明け！</h2>
+        <p id="result-desc">龍の誘惑をかわし切り、黄金の目玉焼きを守り抜いた！</p>
+        <div class="rank-box">
+          <div class="rank-label">調理称号</div>
+          <div id="result-rank">伝説の半熟マスター</div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-cell">
+            <div class="stat-cell-label">FINAL SCORE</div>
+            <div id="result-score" class="stat-cell-val">0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-cell-label">MAX COMBO</div>
+            <div id="result-combo" class="stat-cell-val">0</div>
+          </div>
+        </div>
+        <button id="retry-btn" class="primary-btn">もう一度遊ぶ (RETRY)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ========================================================================
+         1. Web Audio API サウンドエンジン（外部ファイル不要・タッチアンロック対応）
+         ======================================================================== */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.isPlayingBGM = false;
+          this.bgmTimer = null;
+          this.bgmStep = 0;
+          this.sizzleNode = null;
+          this.sizzleGain = null;
+          this.lastWipeSoundTime = 0;
+        }
+
+        // ユーザー操作時にAudioContextを初期化・再開
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          if (this.sizzleGain && this.ctx) {
+            this.sizzleGain.gain.setTargetAtTime(this.muted ? 0 : 0.035, this.ctx.currentTime, 0.05);
+          }
+          return this.muted;
+        }
+
+        // 焼ける音（連続ホワイトノイズ＋バンドパスフィルタ）
+        startSizzle() {
+          if (!this.ctx || this.sizzleNode) return;
+          try {
+            const bufferSize = this.ctx.sampleRate * 2;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+              // パチパチ感を出すためスパイクを混ぜる
+              const r = Math.random();
+              data[i] = (r > 0.992 ? (Math.random() * 2 - 1) * 1.8 : (Math.random() * 2 - 1) * 0.25);
+            }
+
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 3400;
+            filter.Q.value = 1.2;
+
+            const gain = this.ctx.createGain();
+            gain.gain.value = this.muted ? 0 : 0.035;
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            noise.start();
+
+            this.sizzleNode = noise;
+            this.sizzleGain = gain;
+          } catch (e) {}
+        }
+
+        stopSizzle() {
+          if (this.sizzleNode) {
+            try { this.sizzleNode.stop(); } catch (e) {}
+            this.sizzleNode.disconnect();
+            this.sizzleNode = null;
+            this.sizzleGain = null;
+          }
+        }
+
+        // 曇りガラスを拭く「キュッキュッ」音
+        playWipe(speed = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastWipeSoundTime < 0.085) return;
+          this.lastWipeSoundTime = now;
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          const baseFreq = 1400 + Math.min(800, speed * 250) + Math.random() * 250;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.32, now + 0.04);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.075);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.045, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.085);
+        }
+
+        // 黄身を動かすときの「プルン・ジュワッ」音
+        playEggDodge(isJustDodge = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = isJustDodge ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(isJustDodge ? 380 : 240, now);
+          osc.frequency.exponentialRampToValueAtTime(isJustDodge ? 880 : 420, now + 0.14);
+
+          gain.gain.setValueAtTime(isJustDodge ? 0.16 : 0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+
+          if (isJustDodge) {
+            // キラキラ和音追加
+            [1046.5, 1318.5, 1568.0].forEach((freq, idx) => {
+              const o = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              o.type = 'sine';
+              o.frequency.setValueAtTime(freq, now + idx * 0.035);
+              g.gain.setValueAtTime(0.08, now + idx * 0.035);
+              g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.035 + 0.25);
+              o.connect(g);
+              g.connect(this.ctx.destination);
+              o.start(now + idx * 0.035);
+              o.stop(now + idx * 0.035 + 0.26);
+            });
+          }
+        }
+
+        // 龍がガラスに迫る低い唸り音
+        playDragonGrowl() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(72, now);
+          osc.frequency.linearRampToValueAtTime(52, now + 0.45);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 180;
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14, now + 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.52);
+        }
+
+        // 龍がガラスに顔を押し当てた「ドンッ！！」＋コミカル衝撃音
+        playGlassSlam() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // 重低音インパクト
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.34);
+
+          // ガラスの振動音
+          const glassOsc = this.ctx.createOscillator();
+          const glassGain = this.ctx.createGain();
+          glassOsc.type = 'triangle';
+          glassOsc.frequency.setValueAtTime(620, now);
+          glassOsc.frequency.exponentialRampToValueAtTime(290, now + 0.18);
+          glassGain.gain.setValueAtTime(0.12, now);
+          glassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          glassOsc.connect(glassGain);
+          glassGain.connect(this.ctx.destination);
+          glassOsc.start(now);
+          glassOsc.stop(now + 0.21);
+        }
+
+        // 龍が舌を伸ばす「ペロッ」音
+        playTongueStrike() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(680, now + 0.12);
+          osc.frequency.exponentialRampToValueAtTime(320, now + 0.22);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        // ゲームオーバー（黄身を食べられた）
+        playGameOver() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [392.0, 369.99, 349.23, 261.63];
+          notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.16);
+            gain.gain.setValueAtTime(0.15, now + i * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.16);
+            osc.stop(now + i * 0.16 + 0.36);
+          });
+        }
+
+        // 夜明けクリアファンファーレ
+        playClear() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.11);
+            gain.gain.setValueAtTime(0.16, now + i * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.55);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.11);
+            osc.stop(now + i * 0.11 + 0.56);
+          });
+        }
+
+        // 不気味でコミカルな和風ペンタトニックBGM
+        startBGM(getTensionFn) {
+          this.stopBGM();
+          if (!this.ctx) return;
+          this.isPlayingBGM = true;
+          this.bgmStep = 0;
+
+          // 都節音階ベース (D, Eb, G, A, C, D)
+          const scale = [293.66, 311.13, 392.00, 440.00, 523.25, 587.33];
+          const pattern = [0, -1, 2, 3, 1, -1, 4, 3, 2, -1, 1, 0, 3, 2, 1, -1];
+
+          const tick = () => {
+            if (!this.isPlayingBGM) return;
+            const tension = getTensionFn ? getTensionFn() : 0; // 0.0 ~ 1.0
+            const intervalMs = Math.max(150, 270 - tension * 105);
+
+            if (!this.muted && this.ctx && this.ctx.state === 'running') {
+              const now = this.ctx.currentTime;
+              const noteIdx = pattern[this.bgmStep % pattern.length];
+
+              // ベース音（4拍ごと）
+              if (this.bgmStep % 4 === 0) {
+                const bass = this.ctx.createOscillator();
+                const bGain = this.ctx.createGain();
+                bass.type = 'sine';
+                bass.frequency.setValueAtTime(tension > 0.6 ? 110 : 73.42, now);
+                bGain.gain.setValueAtTime(0.07, now);
+                bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                bass.connect(bGain);
+                bGain.connect(this.ctx.destination);
+                bass.start(now);
+                bass.stop(now + 0.36);
+              }
+
+              // メロディ（撥弦風）
+              if (noteIdx >= 0) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                const pitchShift = tension > 0.7 ? 1.059 : 1.0; // 緊迫時は半音上がる
+                osc.frequency.setValueAtTime(scale[noteIdx] * pitchShift, now);
+                gain.gain.setValueAtTime(0.055, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+              }
+            }
+
+            this.bgmStep++;
+            this.bgmTimer = setTimeout(tick, intervalMs);
+          };
+
+          tick();
+        }
+
+        stopBGM() {
+          this.isPlayingBGM = false;
+          if (this.bgmTimer) {
+            clearTimeout(this.bgmTimer);
+            this.bgmTimer = null;
+          }
+        }
+      }
+
+      /* ========================================================================
+         2. ゲーム定数・DOM参照・状態管理
+         ======================================================================== */
+      const wrapper = document.getElementById('game-wrapper');
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      // 曇りガラス（結露）専用のオフスクリーンキャンバス
+      const fogCanvas = document.createElement('canvas');
+      const fogCtx = fogCanvas.getContext('2d');
+
+      const scoreEl = document.getElementById('score-val');
+      const comboBadgeEl = document.getElementById('combo-badge');
+      const sunriseBarEl = document.getElementById('sunrise-bar');
+      const muteBtn = document.getElementById('mute-btn');
+      const titleOverlay = document.getElementById('title-overlay');
+      const resultOverlay = document.getElementById('result-overlay');
+      const titleHighScoreEl = document.getElementById('title-highscore');
+      const startBtn = document.getElementById('start-btn');
+      const retryBtn = document.getElementById('retry-btn');
+
+      const resultBadgeEl = document.getElementById('result-badge');
+      const resultTitleEl = document.getElementById('result-title');
+      const resultDescEl = document.getElementById('result-desc');
+      const resultRankEl = document.getElementById('result-rank');
+      const resultScoreEl = document.getElementById('result-score');
+      const resultComboEl = document.getElementById('result-combo');
+
+      const sound = new SoundEngine();
+
+      // ハイスコア保存
+      let highScore = 0;
+      try {
+        highScore = parseInt(localStorage.getItem('dragon_egg_highscore') || '0', 10) || 0;
+      } catch (e) {}
+      titleHighScoreEl.textContent = highScore.toLocaleString();
+
+      // ゲーム全体の状態
+      const GAME_DURATION = 42.0; // 42秒で夜明け（ショート動画にも最適なテンポ）
+      let width = 360;
+      let height = 640;
+      let dpr = 1;
+
+      let state = 'TITLE'; // 'TITLE' | 'PLAYING' | 'GAMEOVER' | 'CLEAR'
+      let elapsedTime = 0;
+      let score = 0;
+      let combo = 0;
+      let maxCombo = 0;
+      let lastFrameTime = 0;
+      let shakeTime = 0;
+      let shakeIntensity = 0;
+      let flashAlpha = 0;
+      let flashColor = '#ffffff';
+      let fogRegrow = 0;
+
+      // レイアウト比率（画面リサイズに完全追従）
+      const layout = {
+        windowTop: 0,
+        windowBottom: 0,
+        panCenterX: 0,
+        panCenterY: 0,
+        panRadiusX: 0,
+        panRadiusY: 0,
+      };
+
+      // 目玉焼き（卵白・黄身）の物理オブジェクト
+      const egg = {
+        x: 0,
+        y: 0,
+        targetX: 0,
+        targetY: 0,
+        vx: 0,
+        vy: 0,
+        yolkOffsetX: 0,
+        yolkOffsetY: 0,
+        yolkVelX: 0,
+        yolkVelY: 0,
+        wobblePhase: 0,
+        whiteRadius: 46,
+        yolkRadius: 20,
+        invulnTimer: 0,
+      };
+
+      // 龍のAI＆アニメーション状態
+      const dragon = {
+        x: 0,
+        y: 0,
+        targetX: 0,
+        targetY: 0,
+        state: 'PROWL', // 'PROWL' (徘徊) | 'STALK' (凝視) | 'SLAM' (ガラスに顔ドン！) | 'STRIKE' (舌攻撃) | 'RETREAT' (退散)
+        stateTimer: 0,
+        eyeLookX: 0,
+        eyeLookY: 0,
+        eyeGlow: 0.4,
+        scale: 1,
+        bodyPhase: 0,
+        lockX: 0,
+        lockY: 0,
+        tongueProgress: 0,
+        tongueTargetX: 0,
+        tongueTargetY: 0,
+        dodgedThisStrike: false,
+        attackCount: 0,
+      };
+
+      // パーティクル・ポップアップ文字
+      let particles = [];
+      let popups = [];
+
+      // ポインター入力管理
+      const pointers = new Map();
+      let draggingEggPointerId = null;
+
+      /* ========================================================================
+         3. リサイズ＆曇りガラス初期化
+         ======================================================================== */
+      function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        width = rect.width;
+        height = rect.height;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // レイアウト領域の再計算
+        layout.windowTop = height * 0.11;
+        layout.windowBottom = height * 0.63;
+        layout.panCenterX = width * 0.5;
+        layout.panCenterY = height * 0.80;
+        layout.panRadiusX = Math.min(width * 0.41, 175);
+        layout.panRadiusY = Math.min(height * 0.125, 86);
+
+        egg.whiteRadius = Math.max(36, Math.min(width * 0.115, 50));
+        egg.yolkRadius = egg.whiteRadius * 0.44;
+
+        if (state === 'TITLE') {
+          egg.x = egg.targetX = layout.panCenterX;
+          egg.y = egg.targetY = layout.panCenterY;
+          dragon.x = dragon.targetX = width * 0.5;
+          dragon.y = dragon.targetY = (layout.windowTop + layout.windowBottom) * 0.5;
+        } else {
+          clampEggToPan();
+        }
+
+        // 曇りガラスキャンバスもリサイズして霧を再充填
+        fogCanvas.width = Math.floor(width);
+        fogCanvas.height = Math.floor(height);
+        fillWindowFog(1.0);
+      }
+
+      // 窓領域に結露（曇り）を描画する
+      function fillWindowFog(opacity = 1.0) {
+        const winH = layout.windowBottom - layout.windowTop;
+        if (winH <= 0) return;
+
+        fogCtx.globalCompositeOperation = 'source-over';
+        const grad = fogCtx.createLinearGradient(0, layout.windowTop, 0, layout.windowBottom);
+        grad.addColorStop(0, `rgba(215, 232, 248, ${0.90 * opacity})`);
+        grad.addColorStop(0.5, `rgba(228, 240, 252, ${0.93 * opacity})`);
+        grad.addColorStop(1, `rgba(200, 222, 242, ${0.95 * opacity})`);
+
+        fogCtx.fillStyle = grad;
+        fogCtx.fillRect(14, layout.windowTop, width - 28, winH);
+
+        // 水滴のつぶつぶ質感を追加
+        const dropCount = Math.floor(60 * opacity);
+        for (let i = 0; i < dropCount; i++) {
+          const rx = 18 + Math.random() * (width - 36);
+          const ry = layout.windowTop + 6 + Math.random() * (winH - 12);
+          const rr = 1.5 + Math.random() * 3.5;
+          fogCtx.fillStyle = `rgba(255, 255, 255, ${0.22 * opacity})`;
+          fogCtx.beginPath();
+          fogCtx.arc(rx, ry, rr, 0, Math.PI * 2);
+          fogCtx.fill();
+        }
+      }
+
+      // スワイプで曇りガラスを拭き取る
+      function wipeFog(x1, y1, x2, y2) {
+        // 窓エリア付近のみ拭き取れる
+        if (y1 > layout.windowBottom + 25 && y2 > layout.windowBottom + 25) return false;
+        if (y1 < layout.windowTop - 25 && y2 < layout.windowTop - 25) return false;
+
+        fogCtx.save();
+        fogCtx.globalCompositeOperation = 'destination-out';
+        fogCtx.lineCap = 'round';
+        fogCtx.lineJoin = 'round';
+        fogCtx.lineWidth = Math.max(42, width * 0.12);
+
+        const grad = fogCtx.createLinearGradient(x1, y1, x2, y2);
+        grad.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0.96)');
+        fogCtx.strokeStyle = grad;
+
+        fogCtx.beginPath();
+        fogCtx.moveTo(x1, y1);
+        fogCtx.lineTo(x2, y2);
+        fogCtx.stroke();
+        fogCtx.restore();
+
+        // 水滴パーティクル生成
+        if (Math.random() < 0.45) {
+          particles.push({
+            x: x2 + (Math.random() - 0.5) * 24,
+            y: y2 + (Math.random() - 0.5) * 24,
+            vx: (Math.random() - 0.5) * 25,
+            vy: 45 + Math.random() * 65,
+            size: 2 + Math.random() * 2.5,
+            alpha: 0.85,
+            life: 0.55,
+            maxLife: 0.55,
+            color: '#e0f2fe',
+            type: 'drop'
+          });
+        }
+
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        sound.playWipe(dist / 25);
+        if (state === 'PLAYING' && dist > 2) {
+          addScore(Math.min(12, Math.floor(dist * 0.25)));
+        }
+        return true;
+      }
+
+      /* ========================================================================
+         4. ゲーム開始・終了・スコア制御
+         ======================================================================== */
+      function resetGame() {
+        elapsedTime = 0;
+        score = 0;
+        combo = 0;
+        maxCombo = 0;
+        shakeTime = 0;
+        flashAlpha = 0;
+        particles = [];
+        popups = [];
+
+        egg.x = egg.targetX = layout.panCenterX;
+        egg.y = egg.targetY = layout.panCenterY;
+        egg.vx = egg.vy = 0;
+        egg.yolkOffsetX = egg.yolkOffsetY = 0;
+        egg.yolkVelX = egg.yolkVelY = 0;
+        egg.invulnTimer = 0;
+
+        dragon.x = dragon.targetX = width * 0.5;
+        dragon.y = dragon.targetY = (layout.windowTop + layout.windowBottom) * 0.48;
+        dragon.state = 'PROWL';
+        dragon.stateTimer = 2.2;
+        dragon.eyeGlow = 0.5;
+        dragon.scale = 0.85;
+        dragon.tongueProgress = 0;
+        dragon.dodgedThisStrike = false;
+        dragon.attackCount = 0;
+
+        fillWindowFog(1.0);
+        updateHUD();
+      }
+
+      function startGame() {
+        sound.unlock();
+        resetGame();
+        let fogRegrow = 0;
+        state = 'PLAYING';
+        titleOverlay.classList.add('hidden');
+        resultOverlay.classList.add('hidden');
+
+        sound.startSizzle();
+        sound.startBGM(() => {
+          if (dragon.state === 'SLAM' || dragon.state === 'STRIKE') return 1.0;
+          if (dragon.state === 'STALK') return 0.65;
+          return Math.min(0.6, elapsedTime / GAME_DURATION);
+        });
+
+        spawnPopup(width * 0.5, layout.windowBottom - 30, '窓を拭いて龍を監視せよ！', '#7dd3fc', 16);
+      }
+
+      function endGame(isClear) {
+        if (state !== 'PLAYING') return;
+        state = isClear ? 'CLEAR' : 'GAMEOVER';
+        sound.stopSizzle();
+        sound.stopBGM();
+
+        if (isClear) {
+          // 完璧焼き上がりボーナス
+          addScore(1500 + combo * 200);
+          sound.playClear();
+          flashColor = '#fef08a';
+          flashAlpha = 0.65;
+        } else {
+          sound.playGameOver();
+          triggerShake(0.45, 14);
+          flashColor = '#ef4444';
+          flashAlpha = 0.5;
+        }
+
+        if (score > highScore) {
+          highScore = score;
+          try {
+            localStorage.setItem('dragon_egg_highscore', String(highScore));
+          } catch (e) {}
+          titleHighScoreEl.textContent = highScore.toLocaleString();
+        }
+
+        // リザルト文言・称号判定
+        if (isClear) {
+          resultBadgeEl.className = 'result-badge clear';
+          resultBadgeEl.textContent = '☀️ SUNRISE CLEAR!';
+          resultTitleEl.textContent = '完璧な半熟の夜明け！';
+          resultDescEl.textContent = '龍の誘惑をかわし切り、朝日まで黄金の目玉焼きを守り抜いた！';
+
+          if (score >= 8500) {
+            resultRankEl.textContent = '👑 龍をも魅了する伝説の半熟神';
+          } else if (score >= 5500) {
+            resultRankEl.textContent = '🍳 黄金黄身の守護シェフ';
+          } else {
+            resultRankEl.textContent = '🌅 夜明けのモーニング職人';
+          }
+        } else {
+          resultBadgeEl.className = 'result-badge over';
+          resultBadgeEl.textContent = '👅 YOLK EATEN...';
+          resultTitleEl.textContent = '黄身をペロッと食べられた！';
+          resultDescEl.textContent = 'キラキラ輝く黄金の黄身は、龍にとって最高の宝玉だったようだ…。';
+
+          if (maxCombo >= 4) {
+            resultRankEl.textContent = '💦 惜しかった！龍のオヤツ係';
+          } else {
+            resultRankEl.textContent = '🥚 悲劇の白身だけフライパン';
+          }
+        }
+
+        resultScoreEl.textContent = score.toLocaleString();
+        resultComboEl.textContent = `${maxCombo} COMBO`;
+
+        setTimeout(() => {
+          resultOverlay.classList.remove('hidden');
+        }, 650);
+      }
+
+      function addScore(points) {
+        score += points;
+        scoreEl.textContent = score.toLocaleString();
+      }
+
+      function incrementCombo() {
+        combo++;
+        if (combo > maxCombo) maxCombo = combo;
+        comboBadgeEl.textContent = `x${combo} COMBO!`;
+        comboBadgeEl.classList.add('active');
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = score.toLocaleString();
+        const pct = Math.min(100, Math.max(0, (elapsedTime / GAME_DURATION) * 100));
+        sunriseBarEl.style.width = `${pct}%`;
+        if (combo > 0) {
+          comboBadgeEl.textContent = `x${combo} COMBO!`;
+          comboBadgeEl.classList.add('active');
+        } else {
+          comboBadgeEl.classList.remove('active');
+        }
+      }
+
+      function triggerShake(duration, intensity) {
+        shakeTime = duration;
+        shakeIntensity = intensity;
+      }
+
+      function spawnPopup(x, y, text, color = '#fde047', size = 18) {
+        popups.push({
+          x,
+          y,
+          vy: -42,
+          text,
+          color,
+          size,
+          life: 1.05,
+          maxLife: 1.05
+        });
+      }
+
+      /* ========================================================================
+         5. 入力処理（タッチ・マウス両対応・片手直感操作）
+         ======================================================================== */
+      function getCanvasCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      function clampEggToPan() {
+        const maxDx = Math.max(20, layout.panRadiusX - egg.whiteRadius * 0.85);
+        const maxDy = Math.max(12, layout.panRadiusY - egg.whiteRadius * 0.55);
+
+        const dx = egg.targetX - layout.panCenterX;
+        const dy = egg.targetY - layout.panCenterY;
+        const norm = (dx * dx) / (maxDx * maxDx) + (dy * dy) / (maxDy * maxDy);
+
+        if (norm > 1) {
+          const scale = 1 / Math.sqrt(norm);
+          egg.targetX = layout.panCenterX + dx * scale;
+          egg.targetY = layout.panCenterY + dy * scale;
+        }
+      }
+
+      // 目玉焼きをタップしたときのクイック回避ダッシュ
+      function triggerQuickEggDodge(tapX, tapY) {
+        if (state !== 'PLAYING') return;
+
+        // 反対側へ素早くスライドさせる
+        const dirX = egg.x >= layout.panCenterX ? -1 : 1;
+        const jumpDist = layout.panRadiusX * 0.72;
+        egg.targetX = layout.panCenterX + dirX * jumpDist;
+        egg.targetY = layout.panCenterY + (Math.random() - 0.5) * layout.panRadiusY * 0.6;
+        clampEggToPan();
+
+        // 黄身をプルンと揺らす
+        egg.yolkVelX += dirX * 190;
+        egg.yolkVelY -= 80;
+
+        // 龍がロックオン中（SLAM or STRIKE直前）なら「ギリギリ回避（JUST DODGE）」判定！
+        const isDangerous = (dragon.state === 'SLAM' || (dragon.state === 'STRIKE' && dragon.tongueProgress < 0.65));
+        const distToLock = Math.hypot(egg.x - dragon.lockX, egg.y - dragon.lockY);
+
+        if (isDangerous && distToLock < 95 && !dragon.dodgedThisStrike) {
+          dragon.dodgedThisStrike = true;
+          incrementCombo();
+          const bonus = 500 * combo;
+          addScore(bonus);
+          sound.playEggDodge(true);
+          triggerShake(0.18, 6);
+          spawnPopup(egg.x, egg.y - 45, `ギリギリ回避! +${bonus}`, '#fde047', 20);
+
+          // 黄金スパークル生成
+          for (let i = 0; i < 16; i++) {
+            const ang = (Math.PI * 2 * i) / 16;
+            const spd = 70 + Math.random() * 90;
+            particles.push({
+              x: egg.x,
+              y: egg.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              size: 3.5,
+              alpha: 1,
+              life: 0.6,
+              maxLife: 0.6,
+              color: '#fef08a',
+              type: 'spark'
+            });
+          }
+        } else {
+          sound.playEggDodge(false);
+        }
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        sound.unlock();
+        const pt = getCanvasCoords(e.clientX, e.clientY);
+        pointers.set(e.pointerId, { x: pt.x, y: pt.y, startX: pt.x, startY: pt.y, moved: false });
+
+        if (state !== 'PLAYING') return;
+
+        // フライパン領域を触ったか判定
+        const distToPan = Math.hypot(
+          (pt.x - layout.panCenterX) / (layout.panRadiusX * 1.25),
+          (pt.y - layout.panCenterY) / (layout.panRadiusY * 1.5)
+        );
+
+        if (distToPan <= 1.0 || pt.y > layout.windowBottom + 10) {
+          draggingEggPointerId = e.pointerId;
+          const distToEgg = Math.hypot(pt.x - egg.x, pt.y - egg.y);
+          if (distToEgg < egg.whiteRadius * 1.15) {
+            // 卵自体をタップした場合は即座に回避ステップ！
+            triggerQuickEggDodge(pt.x, pt.y);
+          } else {
+            // フライパン内の別位置をタップした場合はそこへ移動
+            egg.targetX = pt.x;
+            egg.targetY = pt.y;
+            clampEggToPan();
+            sound.playEggDodge(false);
+          }
+        } else {
+          // 曇りガラス領域の拭き始め
+          wipeFog(pt.x, pt.y, pt.x + 1, pt.y + 1);
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('pointermove', (e) => {
+        e.preventDefault();
+        const prev = pointers.get(e.pointerId);
+        if (!prev) return;
+        const pt = getCanvasCoords(e.clientX, e.clientY);
+
+        if (Math.hypot(pt.x - prev.startX, pt.y - prev.startY) > 8) {
+          prev.moved = true;
+        }
+
+        if (state === 'PLAYING') {
+          if (draggingEggPointerId === e.pointerId) {
+            // フライパン上で目玉焼きをドラッグ移動
+            egg.targetX = pt.x;
+            egg.targetY = pt.y;
+            clampEggToPan();
+          } else {
+            // 曇りガラスをスワイプ拭き取り
+            wipeFog(prev.x, prev.y, pt.x, pt.y);
+          }
+        }
+
+        prev.x = pt.x;
+        prev.y = pt.y;
+      }, { passive: false });
+
+      const endPointer = (e) => {
+        const prev = pointers.get(e.pointerId);
+        if (prev && draggingEggPointerId === e.pointerId) {
+          draggingEggPointerId = null;
+        }
+        pointers.delete(e.pointerId);
+      };
+
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+
+      // ボタンイベント
+      startBtn.addEventListener('click', startGame);
+      retryBtn.addEventListener('click', startGame);
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.unlock();
+        const isMuted = sound.toggleMute();
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      /* ========================================================================
+         6. メイン更新ループ（龍AI・物理・結露再生・パーティクル）
+         ======================================================================== */
+      function update(dt) {
+        // 画面揺れ・フラッシュ減衰
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
+
+        // 目玉焼きの追従＆黄身のプルプル物理（タイトル中も軽く動く）
+        egg.wobblePhase += dt * 7.5;
+        const prevEggX = egg.x;
+        const prevEggY = egg.y;
+        egg.x += (egg.targetX - egg.x) * Math.min(1, dt * 16);
+        egg.y += (egg.targetY - egg.y) * Math.min(1, dt * 16);
+        egg.vx = (egg.x - prevEggX) / Math.max(0.001, dt);
+        egg.vy = (egg.y - prevEggY) / Math.max(0.001, dt);
+
+        // バネダンパーで黄身が遅れて揺れる
+        const springK = 140;
+        const damping = 9.5;
+        const ax = -springK * egg.yolkOffsetX - damping * egg.yolkVelX - egg.vx * 0.38;
+        const ay = -springK * egg.yolkOffsetY - damping * egg.yolkVelY - egg.vy * 0.38;
+        egg.yolkVelX += ax * dt;
+        egg.yolkVelY += ay * dt;
+        egg.yolkOffsetX += egg.yolkVelX * dt;
+        egg.yolkOffsetY += egg.yolkVelY * dt;
+
+        // 黄身が白身から飛び出さないよう制限
+        const maxYolkShift = egg.whiteRadius * 0.36;
+        const yolkDist = Math.hypot(egg.yolkOffsetX, egg.yolkOffsetY);
+        if (yolkDist > maxYolkShift) {
+          egg.yolkOffsetX = (egg.yolkOffsetX / yolkDist) * maxYolkShift;
+          egg.yolkOffsetY = (egg.yolkOffsetY / yolkDist) * maxYolkShift;
+        }
+
+        // タイトル画面中のデモアニメーション
+        if (state !== 'PLAYING') {
+          dragon.bodyPhase += dt * 1.8;
+          dragon.x = width * 0.5 + Math.sin(dragon.bodyPhase * 0.7) * (width * 0.22);
+          dragon.y = (layout.windowTop + layout.windowBottom) * 0.45 + Math.cos(dragon.bodyPhase * 1.1) * 18;
+          dragon.eyeLookX = egg.x;
+          dragon.eyeLookY = egg.y;
+          updateParticlesAndPopups(dt);
+          return;
+        }
+
+        // 時間経過＆クリア判定
+        elapsedTime += dt;
+        const progress = Math.min(1, elapsedTime / GAME_DURATION);
+        addScore(Math.floor(dt * 45)); // 生存スコア
+
+        if (elapsedTime >= GAME_DURATION) {
+          endGame(true);
+          return;
+        }
+
+// 湯気で曇りガラスが徐々に再結露する（後半ほど湯気が増える）
+        const winH = layout.windowBottom - layout.windowTop;
+        const fogRate = 0.45 + progress * 0.55;
+
+// 1. まずは通常通りうっすら重ねる
+        fogCtx.save();
+        fogCtx.globalCompositeOperation = 'source-over';
+        fogCtx.fillStyle = `rgba(220, 236, 250, ${Math.min(0.25, fogRate * dt)})`;
+        fogCtx.fillRect(14, layout.windowTop, width - 28, winH);
+        fogCtx.restore();
+
+// 2. 一定たまったら「完全な曇り（1.0）」で上書きして拭いた跡を消す
+        fogRegrow += fogRate * dt;
+        if (fogRegrow >= 1.2) {
+          fogRegrow = 0;
+          fillWindowFog(1.0);
+        }
+
+        // フライパンからの湯気パーティクル
+        if (Math.random() < 0.32) {
+          particles.push({
+            x: egg.x + (Math.random() - 0.5) * egg.whiteRadius * 1.3,
+            y: egg.y - 10,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -38 - Math.random() * 35,
+            size: 10 + Math.random() * 14,
+            alpha: 0.22,
+            life: 1.4,
+            maxLife: 1.4,
+            color: '#f1f5f9',
+            type: 'steam'
+          });
+        }
+
+        // 油ハネ火花
+        if (Math.random() < 0.14) {
+          particles.push({
+            x: egg.x + (Math.random() - 0.5) * egg.whiteRadius * 1.6,
+            y: egg.y + (Math.random() - 0.5) * 16,
+            vx: (Math.random() - 0.5) * 55,
+            vy: -25 - Math.random() * 40,
+            size: 2.2,
+            alpha: 0.9,
+            life: 0.35,
+            maxLife: 0.35,
+            color: '#fbbf24',
+            type: 'spark'
+          });
+        }
+
+        // 龍のAIステートマシン更新（後半になるほどテンポアップ）
+        updateDragonAI(dt, progress);
+        updateParticlesAndPopups(dt);
+        updateHUD();
+      }
+
+      function updateDragonAI(dt, progress) {
+        const speedMult = 1 + progress * 0.65;
+        dragon.bodyPhase += dt * (2.2 + progress * 1.5);
+        dragon.stateTimer -= dt;
+
+        const winCenterY = (layout.windowTop + layout.windowBottom) * 0.48;
+
+        switch (dragon.state) {
+          case 'PROWL': {
+            // 霧の奥を左右にうねる徘徊フェーズ
+            dragon.scale += (0.85 - dragon.scale) * Math.min(1, dt * 4);
+            dragon.eyeGlow += (0.5 - dragon.eyeGlow) * Math.min(1, dt * 4);
+            dragon.tongueProgress = 0;
+
+            dragon.targetX = width * 0.5 + Math.sin(dragon.bodyPhase * 0.85) * (width * 0.32);
+            dragon.targetY = winCenterY + Math.cos(dragon.bodyPhase * 1.3) * 24;
+            dragon.x += (dragon.targetX - dragon.x) * Math.min(1, dt * 3.5);
+            dragon.y += (dragon.targetY - dragon.y) * Math.min(1, dt * 3.5);
+
+            // 視線はキョロキョロしつつ時々卵を見る
+            dragon.eyeLookX = egg.x + Math.sin(dragon.bodyPhase * 2.1) * 90;
+            dragon.eyeLookY = egg.y;
+
+            if (dragon.stateTimer <= 0) {
+              dragon.state = 'STALK';
+              dragon.stateTimer = Math.max(0.95, 1.65 / speedMult);
+              dragon.attackCount++;
+              // 卵の現在位置付近に狙いを定める
+              dragon.targetX = Math.max(65, Math.min(width - 65, egg.x));
+              dragon.targetY = layout.windowBottom - 68;
+              sound.playDragonGrowl();
+            }
+            break;
+          }
+
+          case 'STALK': {
+            // ガラスの向こうからジッと黄身を凝視して接近するフェーズ
+            dragon.scale += (1.12 - dragon.scale) * Math.min(1, dt * 5);
+            dragon.eyeGlow += (1.0 - dragon.eyeGlow) * Math.min(1, dt * 6);
+
+            // 少しだけ卵を追尾する
+            dragon.targetX += (egg.x - dragon.targetX) * Math.min(1, dt * 2.2);
+            dragon.targetX = Math.max(60, Math.min(width - 60, dragon.targetX));
+            dragon.x += (dragon.targetX - dragon.x) * Math.min(1, dt * 5);
+            dragon.y += (dragon.targetY - dragon.y) * Math.min(1, dt * 5);
+
+            dragon.eyeLookX = egg.x;
+            dragon.eyeLookY = egg.y;
+
+            if (dragon.stateTimer <= 0) {
+              // ガラスに顔を「ドンッ！！」と押し当てるジャンプスケア演出
+              dragon.state = 'SLAM';
+              dragon.stateTimer = Math.max(0.58, 0.92 / speedMult);
+              dragon.scale = 1.42;
+              dragon.lockX = egg.x;
+              dragon.lockY = egg.y;
+              dragon.dodgedThisStrike = false;
+
+              sound.playGlassSlam();
+              triggerShake(0.28, 10);
+              flashColor = '#fde047';
+              flashAlpha = 0.25;
+
+              // 鼻息でガラスの一部が丸く結露（逆にくっきり鼻跡がつく）
+              spawnPopup(dragon.x, dragon.y - 45, '👀 見られた！！逃げろ！', '#fca5a5', 18);
+            }
+            break;
+          }
+
+          case 'SLAM': {
+            // ガラスに顔面密着して狙いをロックするフェーズ（ここで動かすと回避成功！）
+            dragon.eyeLookX = dragon.lockX;
+            dragon.eyeLookY = dragon.lockY;
+
+            // プレイヤーがロック位置から十分に卵を離したら「ギリギリ回避」判定
+            const distMoved = Math.hypot(egg.x - dragon.lockX, egg.y - dragon.lockY);
+            if (distMoved > 72 && !dragon.dodgedThisStrike) {
+              dragon.dodgedThisStrike = true;
+              incrementCombo();
+              const bonus = 400 * combo;
+              addScore(bonus);
+              sound.playEggDodge(true);
+              spawnPopup(egg.x, egg.y - 42, `ナイス回避! +${bonus}`, '#86efac', 18);
+            }
+
+            if (dragon.stateTimer <= 0) {
+              dragon.state = 'STRIKE';
+              dragon.stateTimer = 0.55;
+              dragon.tongueProgress = 0;
+              dragon.tongueTargetX = dragon.lockX;
+              dragon.tongueTargetY = dragon.lockY;
+              sound.playTongueStrike();
+            }
+            break;
+          }
+
+          case 'STRIKE': {
+            // 巨大なピンクの舌が窓の隙間からペロッと伸びてくる！
+            const strikeDuration = 0.55;
+            const t = 1 - Math.max(0, dragon.stateTimer / strikeDuration);
+            // 0 -> 1 -> 0 の往復カーブ
+            dragon.tongueProgress = Math.sin(t * Math.PI);
+
+            // 舌の先端位置
+            const startX = dragon.x;
+            const startY = dragon.y + 38;
+            const tipX = startX + (dragon.tongueTargetX - startX) * dragon.tongueProgress;
+            const tipY = startY + (dragon.tongueTargetY - startY) * dragon.tongueProgress;
+
+            // 当たり判定（舌が伸びきったピーク付近で黄身に触れたらアウト）
+            if (dragon.tongueProgress > 0.72) {
+              const currentYolkX = egg.x + egg.yolkOffsetX;
+              const currentYolkY = egg.y + egg.yolkOffsetY;
+              const hitDist = Math.hypot(tipX - currentYolkX, tipY - currentYolkY);
+              if (hitDist < egg.yolkRadius * 1.18) {
+                endGame(false);
+                return;
+              }
+            }
+
+            if (dragon.stateTimer <= 0) {
+              dragon.state = 'RETREAT';
+              dragon.stateTimer = 0.65;
+              dragon.tongueProgress = 0;
+              if (!dragon.dodgedThisStrike) {
+                // 動かさずに運良く外れた場合はコンボリセット
+                combo = 0;
+                updateHUD();
+              }
+            }
+            break;
+          }
+
+          case 'RETREAT': {
+            // 悔しそうに霧の奥へ引っ込む
+            dragon.scale += (0.85 - dragon.scale) * Math.min(1, dt * 5);
+            dragon.eyeGlow += (0.4 - dragon.eyeGlow) * Math.min(1, dt * 5);
+            dragon.y += (winCenterY - 25 - dragon.y) * Math.min(1, dt * 4);
+
+            if (dragon.stateTimer <= 0) {
+              dragon.state = 'PROWL';
+              dragon.stateTimer = Math.max(1.1, 2.3 / speedMult);
+            }
+            break;
+          }
+        }
+      }
+
+      function updateParticlesAndPopups(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.type === 'steam') {
+            p.size += dt * 12;
+          }
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.life -= dt;
+          if (pop.life <= 0) {
+            popups.splice(i, 1);
+            continue;
+          }
+          pop.y += pop.vy * dt;
+        }
+      }
+
+      /* ========================================================================
+         7. 描画レンダリング（背景 → 窓外の龍 → 曇りガラス → キッチン＆目玉焼き）
+         ======================================================================== */
+      function render() {
+        ctx.save();
+
+        // 画面揺れ適用
+        if (shakeTime > 0) {
+          const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+          const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+          ctx.translate(sx, sy);
+        }
+
+        const progress = state === 'PLAYING' ? Math.min(1, elapsedTime / GAME_DURATION) : (state === 'CLEAR' ? 1 : 0);
+
+        // 1. 窓の外の夜空〜夜明けグラデーション
+        drawSkyBackground(progress);
+
+        // 2. 窓の外に潜む巨大な龍の描画
+        drawDragon();
+
+        // 3. 曇りガラス（オフスクリーンキャンバス合成）＆窓枠
+        drawFrostedWindow();
+
+        // 4. キッチンのコンロ・フライパン・目玉焼き
+        drawKitchenAndPan(progress);
+        drawSunnySideUpEgg(progress);
+
+        // 5. 龍の舌攻撃（窓から手前のフライパンへ伸びるためガラスより手前に描画）
+        if (dragon.state === 'STRIKE' && dragon.tongueProgress > 0.01) {
+          drawDragonTongue();
+        }
+
+        // 6. パーティクル・警告マーカー・ポップアップテキスト
+        drawLockWarning();
+        drawParticles();
+        drawPopups();
+
+        // 7. 画面フラッシュ演出
+        if (flashAlpha > 0) {
+          ctx.fillStyle = flashColor;
+          ctx.globalAlpha = flashAlpha;
+          ctx.fillRect(0, 0, width, height);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+      }
+
+      function drawSkyBackground(progress) {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, layout.windowBottom + 40);
+        if (progress < 0.5) {
+          // 深夜の濃紺〜紫
+          const t = progress * 2;
+          skyGrad.addColorStop(0, lerpColor('#040711', '#1e1b4b', t));
+          skyGrad.addColorStop(1, lerpColor('#0f172a', '#312e81', t));
+        } else {
+          // 紫〜朝焼けのオレンジ＆黄金色
+          const t = (progress - 0.5) * 2;
+          skyGrad.addColorStop(0, lerpColor('#1e1b4b', '#3b82f6', t));
+          skyGrad.addColorStop(0.55, lerpColor('#312e81', '#f97316', t));
+          skyGrad.addColorStop(1, lerpColor('#4c1d95', '#fde047', t));
+        }
+
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // 月（徐々に沈み、朝日が昇る）
+        const moonX = width * 0.76;
+        const moonY = layout.windowTop + 42 + progress * 140;
+        const moonAlpha = Math.max(0, 1 - progress * 1.4);
+        if (moonAlpha > 0) {
+          ctx.save();
+          ctx.globalAlpha = moonAlpha;
+          ctx.fillStyle = '#fef9c3';
+          ctx.shadowColor = '#fef08a';
+          ctx.shadowBlur = 20;
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 夜明けの太陽（後半から出現）
+        if (progress > 0.55) {
+          const sunT = (progress - 0.55) / 0.45;
+          const sunX = width * 0.28;
+          const sunY = layout.windowBottom + 30 - sunT * 110;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, sunT * 1.3);
+          ctx.fillStyle = '#fef08a';
+          ctx.shadowColor = '#f59e0b';
+          ctx.shadowBlur = 35;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawDragon() {
+        ctx.save();
+        // 窓枠の内側でクリッピング
+        ctx.beginPath();
+        ctx.rect(14, layout.windowTop, width - 28, layout.windowBottom - layout.windowTop);
+        ctx.clip();
+
+        const cx = dragon.x;
+        const cy = dragon.y;
+        const s = dragon.scale;
+
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+
+        // 1. うねる長い東洋龍の胴体シルエット
+        ctx.lineCap = 'round';
+        for (let i = 7; i >= 1; i--) {
+          const segX = Math.sin(dragon.bodyPhase - i * 0.55) * (45 + i * 8);
+          const segY = -i * 22 + Math.cos(dragon.bodyPhase * 0.8 - i * 0.4) * 10;
+          const segR = Math.max(12, 34 - i * 2.5);
+
+          ctx.fillStyle = i % 2 === 0 ? '#064e3b' : '#065f46';
+          ctx.beginPath();
+          ctx.arc(segX, segY, segR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 背びれ（黄金のトゲ）
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath();
+          ctx.moveTo(segX - 6, segY - segR + 4);
+          ctx.lineTo(segX, segY - segR - 10);
+          ctx.lineTo(segX + 6, segY - segR + 4);
+          ctx.fill();
+        }
+
+        // 2. 龍の頭部（コミカルかつ迫力のある造形）
+        // ツノ（鹿のような二股の黄金ツノ）
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(-22, -26);
+        ctx.quadraticCurveTo(-45, -62, -32, -82);
+        ctx.moveTo(-36, -54);
+        ctx.lineTo(-54, -64);
+
+        ctx.moveTo(22, -26);
+        ctx.quadraticCurveTo(45, -62, 32, -82);
+        ctx.moveTo(36, -54);
+        ctx.lineTo(54, -64);
+        ctx.stroke();
+
+        // たてがみ（エメラルド＆ターコイズ）
+        ctx.fillStyle = '#0d9488';
+        for (let a = 0; a < 9; a++) {
+          const ang = -Math.PI * 0.9 + (a / 8) * Math.PI * 0.8;
+          const mx = Math.cos(ang) * 44;
+          const my = Math.sin(ang) * 40 - 6;
+          ctx.beginPath();
+          ctx.arc(mx, my, 15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 顔の輪郭
+        const headGrad = ctx.createRadialGradient(0, -5, 8, 0, 0, 48);
+        headGrad.addColorStop(0, '#10b981');
+        headGrad.addColorStop(1, '#047857');
+        ctx.fillStyle = headGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 42, 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ガラスに顔面密着（SLAM）時の鼻つぶれ＆コミカルマズル
+        const isSlam = (dragon.state === 'SLAM' || dragon.state === 'STRIKE');
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.ellipse(0, 14, isSlam ? 34 : 26, isSlam ? 22 : 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 鼻の穴（ガラスに押し当てられて広がる）
+        ctx.fillStyle = '#022c22';
+        ctx.beginPath();
+        ctx.ellipse(-11, 14, isSlam ? 6 : 4, isSlam ? 4 : 3, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(11, 14, isSlam ? 6 : 4, isSlam ? 4 : 3, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 長い龍のヒゲ（左右にうねる）
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 3;
+        const whiskerWave = Math.sin(dragon.bodyPhase * 2.5) * 10;
+        ctx.beginPath();
+        ctx.moveTo(-24, 16);
+        ctx.bezierCurveTo(-55, 10 + whiskerWave, -68, 35 - whiskerWave, -85, 22 + whiskerWave);
+        ctx.moveTo(24, 16);
+        ctx.bezierCurveTo(55, 10 - whiskerWave, 68, 35 + whiskerWave, 85, 22 - whiskerWave);
+        ctx.stroke();
+
+        // 3. 黄金に光る龍の瞳（目玉焼きの黄身を追尾する！）
+        const lookDx = dragon.eyeLookX - cx;
+        const lookDy = dragon.eyeLookY - cy;
+        const lookAng = Math.atan2(lookDy, lookDx);
+        const pupilShiftX = Math.cos(lookAng) * 4.5;
+        const pupilShiftY = Math.sin(lookAng) * 4.5;
+
+        [-17, 17].forEach((ex) => {
+          // 白目（黄金発光）
+          ctx.save();
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 14 * dragon.eyeGlow;
+          ctx.fillStyle = isSlam ? '#fef08a' : '#fde047';
+          ctx.beginPath();
+          ctx.ellipse(ex, -6, isSlam ? 11 : 9, isSlam ? 11 : 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 縦長の爬虫類瞳孔（黄身を見つけて興奮すると見開く！）
+          ctx.fillStyle = '#090d16';
+          ctx.beginPath();
+          ctx.ellipse(
+            ex + pupilShiftX,
+            -6 + pupilShiftY,
+            isSlam ? 4.2 : 2.6,
+            isSlam ? 8.5 : 6.5,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+
+          // 瞳のハイライト
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex + pupilShiftX - 1.5, -8 + pupilShiftY, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 太い黄金の眉毛（キリッと感＆コミカルさ）
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-28, -17);
+        ctx.lineTo(-9, isSlam ? -12 : -15);
+        ctx.moveTo(28, -17);
+        ctx.lineTo(9, isSlam ? -12 : -15);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawFrostedWindow() {
+        // 結露オフスクリーンキャンバスを描画
+        ctx.drawImage(fogCanvas, 0, 0);
+
+        // ガラスの淡い反射ハイライト
+        const winH = layout.windowBottom - layout.windowTop;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(14, layout.windowTop, width - 28, winH);
+        ctx.clip();
+
+        const sheenGrad = ctx.createLinearGradient(0, layout.windowTop, width, layout.windowBottom);
+        sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+        sheenGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.02)');
+        sheenGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.08)');
+        sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = sheenGrad;
+        ctx.fillRect(14, layout.windowTop, width - 28, winH);
+        ctx.restore();
+
+        // 窓枠（木製サッシ風フレーム）
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, layout.windowTop - 7, width - 14, winH + 14);
+
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(14, layout.windowTop, width - 28, winH);
+
+        // 窓の下枠（結露の水滴が溜まるサッシ）
+        const sillGrad = ctx.createLinearGradient(0, layout.windowBottom, 0, layout.windowBottom + 18);
+        sillGrad.addColorStop(0, '#334155');
+        sillGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = sillGrad;
+        ctx.fillRect(0, layout.windowBottom, width, 18);
+      }
+
+      function drawKitchenAndPan(progress) {
+        const counterTop = layout.windowBottom + 18;
+
+        // キッチンカウンター背景
+        const kitchenGrad = ctx.createLinearGradient(0, counterTop, 0, height);
+        kitchenGrad.addColorStop(0, '#111827');
+        kitchenGrad.addColorStop(1, '#050811');
+        ctx.fillStyle = kitchenGrad;
+        ctx.fillRect(0, counterTop, width, height - counterTop);
+
+        // ガスコンロの五徳（ごとく）と青い炎
+        const cx = layout.panCenterX;
+        const cy = layout.panCenterY;
+        const rx = layout.panRadiusX;
+        const ry = layout.panRadiusY;
+
+        // コンロの火の光（下から漏れる暖色＋青白い炎）
+        const firePulse = 0.85 + Math.sin(egg.wobblePhase * 2.2) * 0.15;
+        const fireGlow = ctx.createRadialGradient(cx, cy + ry * 0.4, rx * 0.2, cx, cy + ry * 0.4, rx * 1.25);
+        fireGlow.addColorStop(0, `rgba(56, 189, 248, ${0.42 * firePulse})`);
+        fireGlow.addColorStop(0.55, `rgba(249, 115, 22, ${0.22 * firePulse})`);
+        fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = fireGlow;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + ry * 0.35, rx * 1.25, ry * 1.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // フライパンの取っ手（右側）
+        ctx.save();
+        ctx.fillStyle = '#1f2937';
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(cx + rx * 0.82, cy - 10, width * 0.3, 22, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // フライパンの外枠（スキレット鋳鉄）
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 8, rx + 8, ry + 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const panGrad = ctx.createRadialGradient(cx - rx * 0.2, cy - ry * 0.2, 10, cx, cy, rx);
+        panGrad.addColorStop(0, '#334155');
+        panGrad.addColorStop(0.75, '#1e293b');
+        panGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = panGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // フライパンの縁のハイライト
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 動く範囲のうっすらガイドリング
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.78, ry * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      function drawSunnySideUpEgg(progress) {
+        const ex = egg.x;
+        const ey = egg.y;
+        const wr = egg.whiteRadius;
+        const yr = egg.yolkRadius;
+
+        ctx.save();
+        ctx.translate(ex, ey);
+        // 遠近感に合わせて少し縦に潰す（斜め上から見たフライパン）
+        ctx.scale(1.08, 0.76);
+
+        // 1. 白身（有機的な波打ち輪郭＋焼き進むとフチがこんがりカリッと色づく）
+        const crispRatio = Math.min(1, progress * 1.15);
+        ctx.fillStyle = lerpColor('#f8fafc', '#d97706', crispRatio * 0.45);
+        ctx.beginPath();
+        const points = 18;
+        for (let i = 0; i <= points; i++) {
+          const ang = (i / points) * Math.PI * 2;
+          const wave = Math.sin(ang * 4 + egg.wobblePhase * 0.7) * 3.5 + Math.cos(ang * 3 - egg.wobblePhase * 0.5) * 2.5;
+          const r = wr + wave;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 白身の内側（ぷるぷる半熟の純白）
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        for (let i = 0; i <= points; i++) {
+          const ang = (i / points) * Math.PI * 2;
+          const wave = Math.sin(ang * 4 + egg.wobblePhase * 0.7) * 2.5;
+          const r = wr * 0.88 + wave;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. 黄金の黄身（慣性でプルプル揺れる！）
+        const yx = egg.yolkOffsetX;
+        const yy = egg.yolkOffsetY;
+        const stretchX = 1 + Math.min(0.18, Math.abs(egg.yolkVelX) * 0.0008);
+        const stretchY = 1 + Math.min(0.18, Math.abs(egg.yolkVelY) * 0.0008);
+
+        ctx.save();
+        ctx.translate(yx, yy);
+        ctx.scale(stretchX, stretchY);
+
+        // 黄身の影
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.28)';
+        ctx.beginPath();
+        ctx.arc(2, 4, yr * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 黄身本体（濃厚な黄金グラデーション）
+        const yolkGrad = ctx.createRadialGradient(-yr * 0.25, -yr * 0.25, 2, 0, 0, yr);
+        yolkGrad.addColorStop(0, '#fef08a');
+        yolkGrad.addColorStop(0.45, '#facc15');
+        yolkGrad.addColorStop(0.88, '#f59e0b');
+        yolkGrad.addColorStop(1, '#d97706');
+
+        ctx.fillStyle = yolkGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, yr, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 龍が狙う「ツヤツヤ光沢ハイライト」
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(-yr * 0.34, -yr * 0.34, yr * 0.28, yr * 0.15, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function drawDragonTongue() {
+        const startX = dragon.x;
+        const startY = dragon.y + 38;
+        const tipX = startX + (dragon.tongueTargetX - startX) * dragon.tongueProgress;
+        const tipY = startY + (dragon.tongueTargetY - startY) * dragon.tongueProgress;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+
+        // 舌の影
+        ctx.strokeStyle = 'rgba(136, 19, 55, 0.55)';
+        ctx.lineWidth = 28;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY + 6);
+        ctx.quadraticCurveTo((startX + tipX) * 0.5 + 15, (startY + tipY) * 0.5 + 10, tipX, tipY + 6);
+        ctx.stroke();
+
+        // ピンク色の巨大な舌本体
+        const tongueGrad = ctx.createLinearGradient(startX, startY, tipX, tipY);
+        tongueGrad.addColorStop(0, '#be185d');
+        tongueGrad.addColorStop(0.5, '#f43f5e');
+        tongueGrad.addColorStop(1, '#fda4af');
+
+        ctx.strokeStyle = tongueGrad;
+        ctx.lineWidth = 24;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo((startX + tipX) * 0.5 + 15, (startY + tipY) * 0.5, tipX, tipY);
+        ctx.stroke();
+
+        // 舌の中央の筋
+        ctx.strokeStyle = 'rgba(159, 18, 57, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo((startX + tipX) * 0.5 + 15, (startY + tipY) * 0.5, tipX * 0.96 + startX * 0.04, tipY * 0.96 + startY * 0.04);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawLockWarning() {
+        if (dragon.state !== 'SLAM' && dragon.state !== 'STRIKE') return;
+
+        // 龍がロックオンした地点の危険ターゲット表示
+        const pulse = 0.75 + Math.sin(egg.wobblePhase * 4) * 0.25;
+        ctx.save();
+        ctx.strokeStyle = `rgba(248, 113, 113, ${0.85 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(dragon.lockX, dragon.lockY, 34 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const p of particles) {
+          const ratio = Math.max(0, p.life / p.maxLife);
+          ctx.save();
+          ctx.globalAlpha = p.alpha * ratio;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawPopups() {
+        for (const pop of popups) {
+          const ratio = Math.max(0, pop.life / pop.maxLife);
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, ratio * 1.6);
+          ctx.font = `900 ${pop.size}px "Hiragino Kaku Gothic ProN", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+      }
+
+      // 16進カラー線形補間ユーティリティ
+      function lerpColor(hexA, hexB, t) {
+        const a = parseInt(hexA.slice(1), 16);
+        const b = parseInt(hexB.slice(1), 16);
+        const rA = (a >> 16) & 255, gA = (a >> 8) & 255, bA = a & 255;
+        const rB = (b >> 16) & 255, gB = (b >> 8) & 255, bB = b & 255;
+        const r = Math.round(rA + (rB - rA) * t);
+        const g = Math.round(gA + (gB - gA) * t);
+        const bl = Math.round(bA + (bB - bA) * t);
+        return `rgb(${r}, ${g}, ${bl})`;
+      }
+
+      /* ========================================================================
+         8. メインループ起動
+         ======================================================================== */
+      function gameLoop(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+        lastFrameTime = timestamp;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
