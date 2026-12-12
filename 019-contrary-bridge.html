@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>吊り橋渡りのへそ曲がり眼鏡</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #11131a;
+    overflow: hidden;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    color: #fff;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #1b2845 0%, #274060 55%, #182825 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .stat-box {
+    background: rgba(10, 14, 24, 0.75);
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 10px;
+    padding: 6px 10px;
+    backdrop-filter: blur(4px);
+  }
+  .stat-label {
+    font-size: 11px;
+    color: #a0b4d0;
+    letter-spacing: 0.05em;
+  }
+  .stat-val {
+    font-size: 20px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+  }
+  #glasses-bar-wrap {
+    width: 110px;
+    height: 12px;
+    background: #222;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 4px;
+    border: 1px solid #555;
+  }
+  #glasses-bar {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #ff4d6d, #4cc9f0);
+    transition: width 0.1s;
+  }
+  #rebel-banner {
+    align-self: center;
+    background: #ff2a5f;
+    color: #fff;
+    font-weight: 900;
+    font-size: 18px;
+    padding: 6px 18px;
+    border-radius: 999px;
+    border: 3px solid #fff;
+    box-shadow: 0 4px 15px rgba(255, 42, 95, 0.7);
+    transform: scale(0);
+    transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    text-align: center;
+  }
+  #rebel-banner.active {
+    transform: scale(1);
+    animation: pulseBanner 0.45s infinite alternate;
+  }
+  @keyframes pulseBanner {
+    from { transform: scale(1) rotate(-2deg); }
+    to { transform: scale(1.08) rotate(2deg); }
+  }
+  #controls-hint {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-bottom: 10px;
+    opacity: 0.85;
+  }
+  .touch-zone-hint {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px dashed rgba(255, 255, 255, 0.4);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: bold;
+    text-align: center;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 14, 24, 0.86);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  #overlay.hidden {
+    display: none;
+  }
+  .title-badge {
+    background: #ffd166;
+    color: #111;
+    font-size: 12px;
+    font-weight: 900;
+    padding: 4px 12px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 28px;
+    line-height: 1.25;
+    margin: 0 0 14px;
+    text-shadow: 0 3px 0 #ff2a5f;
+  }
+  .rules-card {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    width: 100%;
+  }
+  .rules-card b {
+    color: #ffd166;
+  }
+  .rules-card span.pink {
+    color: #ff6b95;
+    font-weight: bold;
+  }
+  .rules-card span.cyan {
+    color: #4cc9f0;
+    font-weight: bold;
+  }
+  button#start-btn {
+    background: linear-gradient(135deg, #ff2a5f, #ff7b00);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 16px 42px;
+    font-size: 20px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(255, 42, 95, 0.5);
+    transition: transform 0.1s;
+  }
+  button#start-btn:active {
+    transform: scale(0.95);
+  }
+  #result-reason {
+    font-size: 18px;
+    font-weight: 900;
+    color: #ff6b95;
+    margin-bottom: 8px;
+  }
+  #result-score {
+    font-size: 42px;
+    font-weight: 900;
+    color: #ffd166;
+    margin: 4px 0 16px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="ui-layer">
+    <div>
+      <div class="hud-top">
+        <div class="stat-box">
+          <div class="stat-label">進んだ距離</div>
+          <div class="stat-val"><span id="score-dist">0.0</span>m</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">眼鏡フィット度</div>
+          <div id="glasses-bar-wrap"><div id="glasses-bar"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">BEST</div>
+          <div class="stat-val"><span id="best-dist">0.0</span>m</div>
+        </div>
+      </div>
+      <div style="height: 12px;"></div>
+      <div id="rebel-banner">⚡ へそ曲がり発動！操作が逆！ ⚡</div>
+    </div>
+
+    <div id="controls-hint">
+      <div class="touch-zone-hint">◀ 左タップ<br>左重心 / クイッ</div>
+      <div class="touch-zone-hint">右タップ ▶<br>右重心 / クイッ</div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="title-badge">3単語アクション：吊り橋 × へそ曲がり × 眼鏡</div>
+    <h1>吊り橋渡りの<br>へそ曲がり眼鏡</h1>
+    <div class="rules-card">
+      <div>🌉 <b>吊り橋</b>：左右に大きく揺れる！橋の傾きと逆らうようにバランスを取れ！</div>
+      <div>😈 <span class="pink">へそ曲がり</span>：突然天邪鬼モード突入！<b>左右の操作が真逆</b>になる！</div>
+      <div>👓 <span class="cyan">眼鏡</span>：揺れやへそ曲がりでズレ落ちる！<b>眼鏡が落ちると視界が超ボヤける</b>ぞ！（連打でクイッと直せる）</div>
+    </div>
+    <button id="start-btn">渡り始める！</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+
+  const scoreEl = document.getElementById('score-dist');
+  const bestEl = document.getElementById('best-dist');
+  const glassesBar = document.getElementById('glasses-bar');
+  const rebelBanner = document.getElementById('rebel-banner');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+
+  // --- Audio (Web Audio API) ---
+  let audioCtx = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playStepSound(isRebel) {
+    playTone(isRebel ? 260 : 340, 'triangle', 0.08, 0.08, isRebel ? 190 : 420);
+  }
+
+  function playGlassesFixSound() {
+    playTone(880, 'sine', 0.07, 0.14, 1320);
+    setTimeout(() => playTone(1320, 'sine', 0.09, 0.12, 1760), 45);
+  }
+
+  function playGlassesDropSound() {
+    playTone(520, 'sawtooth', 0.35, 0.16, 110);
+  }
+
+  function playRebelAlertSound(entering) {
+    if (entering) {
+      playTone(300, 'square', 0.12, 0.13, 620);
+      setTimeout(() => playTone(280, 'square', 0.18, 0.15, 580), 110);
+    } else {
+      playTone(580, 'sine', 0.15, 0.12, 360);
+    }
+  }
+
+  function playGameOverSound() {
+    playTone(320, 'sawtooth', 0.25, 0.18, 180);
+    setTimeout(() => playTone(200, 'sawtooth', 0.45, 0.2, 65), 220);
+  }
+
+  function startBgm() {
+    stopBgm();
+    bgmStep = 0;
+    const normalNotes = [261.6, 329.6, 392.0, 329.6, 293.7, 349.2, 440.0, 349.2];
+    const rebelNotes  = [277.2, 311.1, 415.3, 246.9, 261.6, 370.0, 233.1, 311.1];
+    bgmTimer = setInterval(() => {
+      if (state !== 'PLAYING') return;
+      const notes = isRebel ? rebelNotes : normalNotes;
+      const freq = notes[bgmStep % notes.length];
+      playTone(freq, isRebel ? 'sawtooth' : 'triangle', 0.14, 0.05);
+      if (bgmStep % 2 === 0) {
+        playTone(freq * 0.5, 'sine', 0.18, 0.07);
+      }
+      bgmStep++;
+    }, 210);
+  }
+
+  function stopBgm() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // --- Resize ---
+  let width = 0, height = 0, dpr = 1;
+  function resize() {
+    const rect = container.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Game State ---
+  let state = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+  let distance = 0;
+  let bestDistance = parseFloat(localStorage.getItem('tsuribashi_best') || '0');
+  bestEl.textContent = bestDistance.toFixed(1);
+
+  // Bridge physics
+  let bridgeAngle = 0;      // radians (-0.6 to 0.6)
+  let bridgeAngVel = 0;
+  let windTimer = 0;
+  let windForce = 0;
+  let plankScroll = 0;
+
+  // Player balance & position
+  let playerX = 0;          // -1 (left edge) to +1 (right edge)
+  let playerVelX = 0;
+  let playerLean = 0;
+  let walkCycle = 0;
+
+  // Hesomagari (Rebel) system
+  let isRebel = false;
+  let rebelTimer = 0;
+  let nextRebelIn = 4.5;
+  let rebelWarning = 0;
+
+  // Glasses system
+  let glassesOffset = 0;    // 0 (perfect) to 100 (dropped!)
+  let glassesDropped = false;
+  let glassesDropAnimY = 0;
+  let glassesDropAnimRot = 0;
+  let fixStreak = 0;
+  let lastTapSide = 0;
+  let lastTapTime = 0;
+
+  // Visual FX
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+  let particles = [];
+  let floatingTexts = [];
+  let gameOverReason = '';
+
+  // Input
+  let holdLeft = false;
+  let holdRight = false;
+
+  function triggerShake(duration, intensity) {
+    shakeTime = Math.max(shakeTime, duration);
+    shakeIntensity = Math.max(shakeIntensity, intensity);
+  }
+
+  function addFloatingText(text, x, y, color = '#fff') {
+    floatingTexts.push({ text, x, y, color, life: 1.0 });
+  }
+
+  function spawnSparkles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 60 + Math.random() * 110;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 30,
+        color,
+        size: 3 + Math.random() * 3,
+        life: 0.5 + Math.random() * 0.3
+      });
+    }
+  }
+
+  function resetGame() {
+    distance = 0;
+    bridgeAngle = 0;
+    bridgeAngVel = 0;
+    windTimer = 1.5;
+    windForce = 0;
+    plankScroll = 0;
+
+    playerX = 0;
+    playerVelX = 0;
+    playerLean = 0;
+    walkCycle = 0;
+
+    isRebel = false;
+    rebelTimer = 0;
+    nextRebelIn = 4.0;
+    rebelWarning = 0;
+    rebelBanner.classList.remove('active');
+
+    glassesOffset = 10;
+    glassesDropped = false;
+    glassesDropAnimY = 0;
+    glassesDropAnimRot = 0;
+    fixStreak = 0;
+
+    particles = [];
+    floatingTexts = [];
+    shakeTime = 0;
+
+    state = 'PLAYING';
+    overlay.classList.add('hidden');
+    startBgm();
+  }
+
+  function endGame(reason) {
+    if (state === 'GAMEOVER') return;
+    state = 'GAMEOVER';
+    gameOverReason = reason;
+    stopBgm();
+    playGameOverSound();
+    triggerShake(0.45, 14);
+    rebelBanner.classList.remove('active');
+
+    if (distance > bestDistance) {
+      bestDistance = distance;
+      localStorage.setItem('tsuribashi_best', bestDistance.toFixed(1));
+      bestEl.textContent = bestDistance.toFixed(1);
+    }
+
+    setTimeout(() => {
+      overlay.innerHTML = `
+        <div class="title-badge">記録達成！</div>
+        <div id="result-reason">${gameOverReason}</div>
+        <div id="result-score">${distance.toFixed(1)}m</div>
+        <div class="rules-card" style="text-align:center;">
+          ベスト記録：<b>${bestDistance.toFixed(1)}m</b><br>
+          <span style="font-size:12px;color:#b8c7e0;">眼鏡をクイッと直しながら、へそ曲がりの逆操作を乗りこなそう！</span>
+        </div>
+        <button id="start-btn">もう一度渡る！</button>
+      `;
+      overlay.classList.remove('hidden');
+      document.getElementById('start-btn').addEventListener('click', () => {
+        initAudio();
+        resetGame();
+      });
+    }, 650);
+  }
+
+  // --- Controls ---
+  function handleTapAction(side) {
+    if (state !== 'PLAYING') return;
+    const now = performance.now();
+
+    // Quick double-tap or rapid alternating taps adjust glasses!
+    if (!glassesDropped && glassesOffset > 5) {
+      if (now - lastTapTime < 260) {
+        fixStreak++;
+        if (fixStreak >= 2) {
+          glassesOffset = Math.max(0, glassesOffset - 24);
+          fixStreak = 0;
+          playGlassesFixSound();
+          const px = width * 0.5 + playerX * (width * 0.25);
+          const py = height * 0.56;
+          spawnSparkles(px, py - 42, '#4cc9f0', 10);
+          addFloatingText('クイッ！👓✨', px, py - 68, '#4cc9f0');
+        }
+      } else {
+        fixStreak = 1;
+      }
+    }
+    lastTapSide = side;
+    lastTapTime = now;
+
+    // Impulse step
+    const effectiveSide = isRebel ? -side : side;
+    playerVelX += effectiveSide * 0.72;
+    bridgeAngVel += effectiveSide * 0.16;
+    playStepSound(isRebel);
+  }
+
+  container.addEventListener('touchstart', (e) => {
+    if (state !== 'PLAYING') return;
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      const rect = container.getBoundingClientRect();
+      const relX = t.clientX - rect.left;
+      if (relX < rect.width * 0.5) {
+        holdLeft = true;
+        handleTapAction(-1);
+      } else {
+        holdRight = true;
+        handleTapAction(1);
+      }
+    }
+  }, { passive: false });
+
+  container.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) {
+      holdLeft = false;
+      holdRight = false;
+    } else {
+      holdLeft = false;
+      holdRight = false;
+      const rect = container.getBoundingClientRect();
+      for (let i = 0; i < e.touches.length; i++) {
+        const relX = e.touches[i].clientX - rect.left;
+        if (relX < rect.width * 0.5) holdLeft = true;
+        else holdRight = true;
+      }
+    }
+  });
+
+  container.addEventListener('mousedown', (e) => {
+    if (state !== 'PLAYING') return;
+    const rect = container.getBoundingClientRect();
+    const relX = e.clientX - rect.left;
+    if (relX < rect.width * 0.5) {
+      holdLeft = true;
+      handleTapAction(-1);
+    } else {
+      holdRight = true;
+      handleTapAction(1);
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    holdLeft = false;
+    holdRight = false;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (state !== 'PLAYING') return;
+    if (e.repeat) return;
+    if (e.key === 'ArrowLeft' || e.key === 'a') {
+      holdLeft = true;
+      handleTapAction(-1);
+    } else if (e.key === 'ArrowRight' || e.key === 'd') {
+      holdRight = true;
+      handleTapAction(1);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') holdLeft = false;
+    if (e.key === 'ArrowRight' || e.key === 'd') holdRight = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    initAudio();
+    resetGame();
+  });
+
+  // --- Update Loop ---
+  let lastTime = performance.now();
+
+  function update(dt) {
+    if (shakeTime > 0) {
+      shakeTime = Math.max(0, shakeTime - dt);
+    }
+
+    // Update particles & floating texts
+    particles.forEach(p => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 260 * dt;
+      p.life -= dt;
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    floatingTexts.forEach(ft => {
+      ft.y -= 45 * dt;
+      ft.life -= dt;
+    });
+    floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+
+    if (state !== 'PLAYING') return;
+
+    // Difficulty scales with distance
+    const difficulty = 1 + Math.min(distance / 85, 1.8);
+    const speed = (3.2 + Math.min(distance / 35, 3.8)); // m/s
+    distance += speed * dt;
+    plankScroll += speed * 42 * dt;
+    walkCycle += speed * 3.2 * dt;
+
+    // 1. Tsuribashi (Suspension Bridge) Sway Physics
+    windTimer -= dt;
+    if (windTimer <= 0) {
+      windTimer = 1.4 + Math.random() * 1.8;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      windForce = dir * (0.45 + Math.random() * 0.55) * difficulty;
+      if (Math.abs(windForce) > 0.75) {
+        addFloatingText(dir > 0 ? '突風 ➔' : '⬅ 突風', width * 0.5, height * 0.34, '#a8dadc');
+      }
+    }
+    windForce *= Math.pow(0.45, dt);
+
+    // Bridge pendulum + player weight torque
+    const springK = 3.2;
+    const damping = 0.94;
+    const playerTorque = playerX * 1.35;
+    bridgeAngVel += (-springK * bridgeAngle + windForce + playerTorque) * dt;
+    bridgeAngVel *= Math.pow(damping, dt * 60);
+    bridgeAngle += bridgeAngVel * dt;
+    bridgeAngle = Math.max(-0.68, Math.min(0.68, bridgeAngle));
+
+    // 2. Hesomagari (Rebel Mode) Timer
+    if (!isRebel) {
+      nextRebelIn -= dt;
+      if (nextRebelIn <= 1.0 && nextRebelIn > 0) {
+        rebelWarning = 1;
+      } else {
+        rebelWarning = 0;
+      }
+      if (nextRebelIn <= 0) {
+        isRebel = true;
+        rebelWarning = 0;
+        rebelTimer = 2.6 + Math.random() * 1.6;
+        rebelBanner.classList.add('active');
+        playRebelAlertSound(true);
+        triggerShake(0.25, 8);
+        addFloatingText('へそ曲がり発動！逆操作！', width * 0.5, height * 0.44, '#ff2a5f');
+      }
+    } else {
+      rebelTimer -= dt;
+      if (rebelTimer <= 0) {
+        isRebel = false;
+        nextRebelIn = Math.max(2.5, 5.2 - difficulty * 0.9) + Math.random() * 2.0;
+        rebelBanner.classList.remove('active');
+        playRebelAlertSound(false);
+        addFloatingText('素直に戻った！', width * 0.5, height * 0.44, '#4cc9f0');
+      }
+    }
+
+    // 3. Player Movement & Balance
+    let inputDir = 0;
+    if (holdLeft) inputDir -= 1;
+    if (holdRight) inputDir += 1;
+    if (isRebel) inputDir = -inputDir;
+
+    // Gravity pulls player along bridge tilt
+    const slideGravity = Math.sin(bridgeAngle) * 2.35 * difficulty;
+    const controlAccel = inputDir * 2.75;
+
+    playerVelX += (slideGravity + controlAccel) * dt;
+    playerVelX *= Math.pow(0.18, dt); // friction on planks
+    playerX += playerVelX * dt;
+    playerLean = playerVelX * 0.35 + bridgeAngle * 0.5;
+
+    // 4. Glasses Slip & Blur Mechanic
+    if (!glassesDropped) {
+      const shakeFactor = Math.abs(bridgeAngVel) * 14 + Math.abs(playerVelX) * 8 + (isRebel ? 4.5 : 1.5);
+      glassesOffset += shakeFactor * dt;
+      glassesOffset = Math.min(100, glassesOffset);
+
+      if (glassesOffset >= 100) {
+        glassesDropped = true;
+        glassesDropAnimY = 0;
+        glassesDropAnimRot = 0;
+        playGlassesDropSound();
+        triggerShake(0.35, 11);
+        addFloatingText('眼鏡が落ちた！！視界ボヤボヤ！', width * 0.5, height * 0.48, '#ff4d6d');
+      }
+    } else {
+      glassesDropAnimY += 260 * dt;
+      glassesDropAnimRot += 6 * dt;
+    }
+
+    // Check fall off bridge
+    if (Math.abs(playerX) > 1.05) {
+      const sideText = playerX < 0 ? '左の谷底へ真っ逆さま！' : '右の谷底へ真っ逆さま！';
+      endGame(glassesDropped ? `眼鏡も視界も失い${sideText}` : sideText);
+    }
+
+    // Update HUD
+    scoreEl.textContent = distance.toFixed(1);
+    const fitPct = glassesDropped ? 0 : Math.max(0, 100 - glassesOffset);
+    glassesBar.style.width = fitPct + '%';
+    if (fitPct < 30) {
+      glassesBar.style.background = '#ff2a5f';
+    } else {
+      glassesBar.style.background = 'linear-gradient(90deg, #ff4d6d, #4cc9f0)';
+    }
+  }
+
+  // --- Render ---
+  function draw() {
+    ctx.save();
+
+    // Screen shake
+    if (shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * shakeIntensity * 2;
+      const dy = (Math.random() - 0.5) * shakeIntensity * 2;
+      ctx.translate(dx, dy);
+    }
+
+    // Sky & Valley Background
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    if (isRebel) {
+      bgGrad.addColorStop(0, '#3b0d2c');
+      bgGrad.addColorStop(0.55, '#591845');
+      bgGrad.addColorStop(1, '#1d0b1e');
+    } else {
+      bgGrad.addColorStop(0, '#182848');
+      bgGrad.addColorStop(0.55, '#2b5876');
+      bgGrad.addColorStop(1, '#122229');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Distant mountains
+    ctx.fillStyle = isRebel ? 'rgba(30, 5, 25, 0.55)' : 'rgba(12, 24, 38, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.42);
+    ctx.lineTo(width * 0.25, height * 0.22);
+    ctx.lineTo(width * 0.52, height * 0.36);
+    ctx.lineTo(width * 0.8, height * 0.19);
+    ctx.lineTo(width, height * 0.38);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Abyss fog
+    const fogGrad = ctx.createLinearGradient(0, height * 0.5, 0, height);
+    fogGrad.addColorStop(0, 'rgba(200, 230, 255, 0)');
+    fogGrad.addColorStop(1, isRebel ? 'rgba(255, 80, 140, 0.22)' : 'rgba(130, 210, 240, 0.22)');
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, height * 0.5, width, height * 0.5);
+
+    // --- Perspective Suspension Bridge ---
+    const vanishX = width * 0.5 + Math.sin(bridgeAngle) * 55;
+    const vanishY = height * 0.34;
+    const nearY = height * 0.92;
+    const nearHalfW = width * 0.44;
+    const farHalfW = width * 0.08;
+
+    // Tilt offset for near bridge
+    const tiltShiftX = Math.sin(bridgeAngle) * 75;
+    const tiltShiftY = Math.sin(bridgeAngle) * 48;
+
+    const nearLeftX = width * 0.5 - nearHalfW + tiltShiftX;
+    const nearLeftY = nearY - tiltShiftY;
+    const nearRightX = width * 0.5 + nearHalfW + tiltShiftX;
+    const nearRightY = nearY + tiltShiftY;
+
+    const farLeftX = vanishX - farHalfW;
+    const farRightX = vanishX + farHalfW;
+
+    // Bridge shadow / underside
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(farLeftX, vanishY);
+    ctx.lineTo(farRightX, vanishY);
+    ctx.lineTo(nearRightX, nearRightY + 18);
+    ctx.lineTo(nearLeftX, nearLeftY + 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wooden planks (perspective stripes)
+    const numPlanks = 16;
+    const scrollNorm = (plankScroll % 40) / 40;
+    for (let i = 0; i < numPlanks; i++) {
+      const t1 = Math.pow((i + scrollNorm) / numPlanks, 1.55);
+      const t2 = Math.pow((i + scrollNorm + 0.72) / numPlanks, 1.55);
+      if (t1 > 1) continue;
+      const ct2 = Math.min(1, t2);
+
+      const lx1 = farLeftX + (nearLeftX - farLeftX) * t1;
+      const ly1 = vanishY + (nearLeftY - vanishY) * t1;
+      const rx1 = farRightX + (nearRightX - farRightX) * t1;
+      const ry1 = vanishY + (nearRightY - vanishY) * t1;
+
+      const lx2 = farLeftX + (nearLeftX - farLeftX) * ct2;
+      const ly2 = vanishY + (nearLeftY - vanishY) * ct2;
+      const rx2 = farRightX + (nearRightX - farRightX) * ct2;
+      const ry2 = vanishY + (nearRightY - vanishY) * ct2;
+
+      ctx.fillStyle = i % 2 === 0 ? '#8d5b3c' : '#74472c';
+      ctx.beginPath();
+      ctx.moveTo(lx1, ly1);
+      ctx.lineTo(rx1, ry1);
+      ctx.lineTo(rx2, ry2);
+      ctx.lineTo(lx2, ly2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#4a2c18';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Side ropes & vertical suspenders
+    const ropeHeightNear = 115;
+    const ropeHeightFar = 22;
+
+    ctx.strokeStyle = '#d9a05b';
+    ctx.lineWidth = 4;
+    // Left main handrail rope
+    ctx.beginPath();
+    ctx.moveTo(farLeftX, vanishY - ropeHeightFar);
+    ctx.quadraticCurveTo(
+      (farLeftX + nearLeftX) * 0.5,
+      (vanishY + nearLeftY) * 0.5 - 35,
+      nearLeftX,
+      nearLeftY - ropeHeightNear
+    );
+    ctx.stroke();
+
+    // Right main handrail rope
+    ctx.beginPath();
+    ctx.moveTo(farRightX, vanishY - ropeHeightFar);
+    ctx.quadraticCurveTo(
+      (farRightX + nearRightX) * 0.5,
+      (vanishY + nearRightY) * 0.5 - 35,
+      nearRightX,
+      nearRightY - ropeHeightNear
+    );
+    ctx.stroke();
+
+    // Vertical rope posts
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(217, 160, 91, 0.7)';
+    for (let i = 1; i <= 6; i++) {
+      const t = Math.pow(i / 6, 1.4);
+      const lx = farLeftX + (nearLeftX - farLeftX) * t;
+      const ly = vanishY + (nearLeftY - vanishY) * t;
+      const rx = farRightX + (nearRightX - farRightX) * t;
+      const ry = vanishY + (nearRightY - vanishY) * t;
+      const rh = ropeHeightFar + (ropeHeightNear - ropeHeightFar) * t;
+
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx, ly - rh * 0.85);
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx, ry - rh * 0.85);
+      ctx.stroke();
+    }
+
+    // --- Player Character (Glasses Guy) ---
+    const playerT = 0.62;
+    const bridgeCenterX = (farLeftX + farRightX) * 0.5 * (1 - playerT) + (nearLeftX + nearRightX) * 0.5 * playerT;
+    const bridgeCenterY = vanishY * (1 - playerT) + (nearLeftY + nearRightY) * 0.5 * playerT;
+    const currentHalfSpan = (farHalfW * (1 - playerT) + nearHalfW * playerT);
+
+    const px = bridgeCenterX + playerX * currentHalfSpan;
+    const py = bridgeCenterY + playerX * tiltShiftY * playerT;
+
+    drawPlayer(px, py);
+
+    // --- Glasses Blur Effect (when glasses slip or drop!) ---
+    const blurLevel = glassesDropped ? 1.0 : Math.max(0, (glassesOffset - 35) / 65);
+    if (blurLevel > 0.02) {
+      // Simulate double vision / out-of-focus bokeh circles
+      ctx.save();
+      ctx.fillStyle = `rgba(220, 240, 255, ${blurLevel * 0.28})`;
+      ctx.fillRect(0, 0, width, height);
+
+      const bokehCount = Math.floor(14 * blurLevel);
+      for (let i = 0; i < bokehCount; i++) {
+        const bx = ((i * 97 + performance.now() * 0.03) % width);
+        const by = ((i * 151 + Math.sin(performance.now() * 0.002 + i) * 30) % height);
+        const br = 28 + (i % 4) * 18 * blurLevel;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0
+          ? `rgba(255, 255, 255, ${0.14 * blurLevel})`
+          : `rgba(120, 210, 255, ${0.14 * blurLevel})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Rebel warning flash border
+    if (rebelWarning > 0) {
+      ctx.strokeStyle = `rgba(255, 42, 95, ${0.4 + 0.4 * Math.sin(performance.now() * 0.025)})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, width - 10, height - 10);
+    } else if (isRebel) {
+      ctx.strokeStyle = 'rgba(255, 42, 95, 0.75)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, width - 8, height - 8);
+    }
+
+    // Particles
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life * 1.5);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // Floating Texts
+    ctx.textAlign = 'center';
+    floatingTexts.forEach(ft => {
+      ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+      ctx.font = '900 18px sans-serif';
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawPlayer(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Shadow on plank
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(playerLean);
+
+    // Legs (walking animation)
+    const legSwing = Math.sin(walkCycle) * 10;
+    ctx.strokeStyle = '#1d3557';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-8, -22);
+    ctx.lineTo(-10, -2 + legSwing * 0.5);
+    ctx.moveTo(8, -22);
+    ctx.lineTo(10, -2 - legSwing * 0.5);
+    ctx.stroke();
+
+    // Torso (Suit / Cardigan)
+    ctx.fillStyle = isRebel ? '#ff2a5f' : '#3a86ff';
+    ctx.beginPath();
+    ctx.roundRect(-18, -58, 36, 38, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Tie
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(0, -54);
+    ctx.lineTo(-4, -36);
+    ctx.lineTo(0, -31);
+    ctx.lineTo(4, -36);
+    ctx.closePath();
+    ctx.fill();
+
+    // Flailing arms for balance
+    const armWave = Math.sin(walkCycle * 1.3) * 0.25 - playerLean * 1.4;
+    ctx.strokeStyle = isRebel ? '#ff2a5f' : '#3a86ff';
+    ctx.lineWidth = 7;
+    // Left arm
+    ctx.beginPath();
+    ctx.moveTo(-18, -50);
+    ctx.lineTo(-38, -56 + Math.sin(armWave) * 20);
+    ctx.stroke();
+    // Right arm
+    ctx.beginPath();
+    ctx.moveTo(18, -50);
+    ctx.lineTo(38, -56 - Math.sin(armWave) * 20);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = '#ffcdb2';
+    ctx.beginPath();
+    ctx.arc(0, -76, 19, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = '#22223b';
+    ctx.beginPath();
+    ctx.arc(0, -80, 19.5, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (3_3 tiny eyes when glasses slip!)
+    ctx.fillStyle = '#222';
+    if (glassesOffset > 45 || glassesDropped) {
+      // Squinting "3 3" eyes
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('3', -7, -72);
+      ctx.fillText('3', 7, -72);
+    } else {
+      ctx.beginPath();
+      ctx.arc(-7, -74, 2.3, 0, Math.PI * 2);
+      ctx.arc(7, -74, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Mouth (panicked or smirk when rebel)
+    ctx.strokeStyle = '#6d2e46';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (isRebel) {
+      // Cheeky smirk
+      ctx.arc(2, -67, 6, 0.1 * Math.PI, 0.85 * Math.PI);
+    } else if (Math.abs(playerX) > 0.65 || glassesDropped) {
+      // Panicked O mouth
+      ctx.arc(0, -64, 4.5, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(-5, -65);
+      ctx.lineTo(5, -65);
+    }
+    ctx.stroke();
+
+    // --- THE GLASSES (眼鏡) ---
+    ctx.save();
+    if (!glassesDropped) {
+      const slipY = (glassesOffset / 100) * 14;
+      const slipTilt = (glassesOffset / 100) * 0.22 * (bridgeAngle >= 0 ? 1 : -1);
+      ctx.translate(0, -74 + slipY);
+      ctx.rotate(slipTilt);
+    } else {
+      ctx.translate(15, -60 + glassesDropAnimY);
+      ctx.rotate(glassesDropAnimRot);
+    }
+
+    // Thick iconic glasses frames
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3.2;
+    ctx.fillStyle = 'rgba(180, 235, 255, 0.35)';
+
+    // Left lens
+    ctx.beginPath();
+    ctx.roundRect(-17, -6, 14, 11, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Right lens
+    ctx.beginPath();
+    ctx.roundRect(3, -6, 14, 11, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bridge of glasses
+    ctx.beginPath();
+    ctx.moveTo(-3, -1);
+    ctx.lineTo(3, -1);
+    ctx.stroke();
+
+    // Lens shine
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-14, -3);
+    ctx.lineTo(-10, 2);
+    ctx.moveTo(6, -3);
+    ctx.lineTo(10, 2);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Prompt hint above head if glasses are slipping!
+    if (!glassesDropped && glassesOffset > 55 && state === 'PLAYING') {
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '900 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('連打で眼鏡クイッ！', 0, -106);
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
