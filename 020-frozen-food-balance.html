@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>冷凍食品の平衡線</title>
+  <style>
+    /* スマホでの誤操作・スクロール・選択・ズームを完全に防止 */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #0b192c;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      color: #ffffff;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      max-width: 540px;
+      margin: 0 auto;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0d2137 0%, #163859 48%, #0a1929 52%, #07111d 100%);
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* オーバーレイUI共通 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(8, 20, 36, 0.84);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 20;
+      transition: opacity 0.25s ease;
+    }
+
+    .hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* タイトルロゴ演出 */
+    .title-badge {
+      background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.1em;
+      margin-bottom: 10px;
+      box-shadow: 0 4px 12px rgba(0, 210, 255, 0.4);
+    }
+
+    .game-title {
+      font-size: clamp(28px, 7.5vw, 38px);
+      font-weight: 900;
+      text-align: center;
+      line-height: 1.2;
+      margin: 0 0 8px 0;
+      background: linear-gradient(180deg, #ffffff 20%, #a2e8ff 65%, #48b1ff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 10px rgba(0, 162, 255, 0.5));
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #9ec5e8;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+
+    /* ルールカード */
+    .rule-card {
+      width: 100%;
+      background: rgba(19, 46, 77, 0.85);
+      border: 1px solid rgba(116, 198, 255, 0.35);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      line-height: 1.55;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .rule-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .rule-icon {
+      font-size: 20px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .rule-highlight-blue {
+      color: #5ce1e6;
+      font-weight: 700;
+    }
+
+    .rule-highlight-red {
+      color: #ff6b6b;
+      font-weight: 700;
+    }
+
+    .rule-highlight-yellow {
+      color: #ffd166;
+      font-weight: 700;
+    }
+
+    /* メインボタン */
+    .btn-primary {
+      width: 100%;
+      max-width: 280px;
+      padding: 16px 24px;
+      font-size: 18px;
+      font-weight: 800;
+      color: #07192e;
+      background: linear-gradient(180deg, #7ef2ff 0%, #24c6dc 100%);
+      border: none;
+      border-radius: 999px;
+      box-shadow: 0 6px 0 #12798a, 0 12px 24px rgba(36, 198, 220, 0.45);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #12798a, 0 6px 12px rgba(36, 198, 220, 0.45);
+    }
+
+    /* HUD（上部ステータスバー） */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: max(10px, env(safe-area-inset-top)) 12px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-box {
+      background: rgba(9, 25, 44, 0.78);
+      border: 1px solid rgba(114, 195, 255, 0.3);
+      border-radius: 12px;
+      padding: 6px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 74px;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      color: #8cc4f0;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .hud-value {
+      font-size: 18px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-timer-danger {
+      color: #ff5e5e;
+      animation: pulseText 0.5s infinite alternate;
+    }
+
+    @keyframes pulseText {
+      from { transform: scale(1); }
+      to { transform: scale(1.12); }
+    }
+
+    /* サウンド切り替えボタン */
+    #mute-btn {
+      pointer-events: auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: rgba(9, 25, 44, 0.85);
+      border: 1px solid rgba(114, 195, 255, 0.4);
+      color: #fff;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #mute-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* リザルト画面用 */
+    .rank-badge {
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1;
+      margin: 6px 0 12px;
+      text-shadow: 0 6px 20px rgba(255, 255, 255, 0.35);
+    }
+
+    .rank-S { color: #ffe600; text-shadow: 0 0 24px rgba(255, 230, 0, 0.8); }
+    .rank-A { color: #5ce1e6; text-shadow: 0 0 20px rgba(92, 225, 230, 0.7); }
+    .rank-B { color: #8aff80; }
+    .rank-C { color: #ffb86c; }
+    .rank-F { color: #ff5555; }
+
+    .result-stats {
+      width: 100%;
+      background: rgba(16, 40, 68, 0.85);
+      border-radius: 14px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 14px;
+    }
+
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .stat-val {
+      font-weight: 800;
+      color: #7ef2ff;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- ゲーム描画キャンバス -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- プレイ中HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-box">
+      <span class="hud-label">残り時間</span>
+      <span id="hud-time" class="hud-value">60.0</span>
+    </div>
+    <div class="hud-box">
+      <span class="hud-label">冷凍食品</span>
+      <span id="hud-foods" class="hud-value">3 / 3</span>
+    </div>
+    <div class="hud-box">
+      <span class="hud-label">平均温度</span>
+      <span id="hud-temp" class="hud-value">-18℃</span>
+    </div>
+    <button id="mute-btn" aria-label="サウンド切替">🔊</button>
+  </div>
+
+  <!-- タイトル・操作説明画面 -->
+  <div id="start-screen" class="overlay">
+    <div class="title-badge">BALANCE & FISHING ACTION</div>
+    <h1 class="game-title">冷凍食品の平衡線</h1>
+    <p class="subtitle">60秒間、溶かさず落とさず守り抜け！</p>
+
+    <div class="rule-card">
+      <div class="rule-item">
+        <span class="rule-icon">⚖️</span>
+        <div>
+          <span class="rule-highlight-blue">画面上半分を左右ドラッグ</span><br>
+          「平衡線」の上でお皿の支点を動かし、傾きと落下を防ごう！
+        </div>
+      </div>
+      <div class="rule-item">
+        <span class="rule-icon">🪝</span>
+        <div>
+          <span class="rule-highlight-yellow">画面下半分をタップ</span><br>
+          リールから「釣針」を発射！<span class="rule-highlight-blue">🧊保冷剤</span>は釣ってお皿へ届け、<span class="rule-highlight-red">🔥熱風・お邪魔重り</span>は引っかけて下へ引きずり落とそう！
+        </div>
+      </div>
+      <div class="rule-item">
+        <span class="rule-icon">🧊</span>
+        <div>
+          <span class="rule-highlight-red">注意！誤爆＆解凍</span><br>
+          温度が上がるとヌルッと滑りやすくなる！さらに釣針でお皿の冷凍食品を引っかけると自爆落下するので要注意！
+        </div>
+      </div>
+    </div>
+
+    <button id="start-btn" class="btn-primary">ゲームスタート</button>
+  </div>
+
+  <!-- リザルト画面 -->
+  <div id="result-screen" class="overlay hidden">
+    <div id="result-badge" class="title-badge">STAGE CLEAR!</div>
+    <h2 id="result-title" class="game-title" style="font-size: 30px;">防衛成功！</h2>
+    <div id="result-rank" class="rank-badge rank-S">S</div>
+    <p id="result-comment" class="subtitle" style="margin-bottom: 14px;">完璧な冷凍保存！カチコチのまま守り抜いた！</p>
+
+    <div class="result-stats">
+      <div class="stat-row">
+        <span>生存時間</span>
+        <span id="stat-time" class="stat-val">60.0 秒</span>
+      </div>
+      <div class="stat-row">
+        <span>残存冷凍食品</span>
+        <span id="stat-foods" class="stat-val">3 / 3 個</span>
+      </div>
+      <div class="stat-row">
+        <span>最終平均温度</span>
+        <span id="stat-temp" class="stat-val">-15 ℃</span>
+      </div>
+      <div class="stat-row">
+        <span>釣針キャッチ＆除去数</span>
+        <span id="stat-hook" class="stat-val">0 回</span>
+      </div>
+    </div>
+
+    <button id="retry-btn" class="btn-primary">もう一度遊ぶ</button>
+  </div>
+</div>
+
+<script>
+/**
+ * Web Audio API を使ったプロシージャルBGM＆効果音エンジン
+ * 外部音声ファイルなしで動作し、スマホのタッチイベントで安全に初期化される
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.isMuted = false;
+    this.bgmTimer = null;
+    this.bgmStep = 0;
+    this.isPlayingBgm = false;
+    this.tempoMultiplier = 1.0;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.isMuted = !this.isMuted;
+    if (this.isMuted) {
+      this.stopBgm();
+    } else if (this.isPlayingBgm) {
+      this.startBgm();
+    }
+    return this.isMuted;
+  }
+
+  // 単音シンセ再生ヘルパー
+  playTone(freq, type, duration, vol = 0.15, slideFreq = null, delay = 0) {
+    if (this.isMuted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideFreq), now + duration);
+    }
+
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  // 釣針発射音（シュッ！）
+  playHookShoot() {
+    this.playTone(520, 'triangle', 0.14, 0.18, 1180);
+    this.playTone(300, 'sine', 0.12, 0.12, 700, 0.02);
+  }
+
+  // 釣針ヒット音（ガシッ！）
+  playHookHit() {
+    this.playTone(220, 'square', 0.08, 0.16, 110);
+    this.playTone(660, 'triangle', 0.1, 0.14, 880, 0.03);
+  }
+
+  // 保冷剤キャッチ・冷却音（シャキーン！）
+  playCool() {
+    const notes = [1046.5, 1318.5, 1568.0, 2093.0];
+    notes.forEach((f, i) => {
+      this.playTone(f, 'sine', 0.18, 0.14, f * 1.05, i * 0.04);
+    });
+  }
+
+  // お邪魔アイテム除去音（スポーン！）
+  playTrash() {
+    this.playTone(440, 'sawtooth', 0.18, 0.14, 140);
+    this.playTone(580, 'triangle', 0.15, 0.12, 220, 0.05);
+  }
+
+  // 危険警告音（ピピッ）
+  playWarn() {
+    this.playTone(980, 'square', 0.06, 0.08);
+  }
+
+  // 冷凍食品落下・ミス音（ガシャーン／ヒューン）
+  playDrop() {
+    this.playTone(480, 'sawtooth', 0.45, 0.22, 65);
+    this.playTone(320, 'square', 0.35, 0.15, 50, 0.08);
+  }
+
+  // ゲームクリアファンファーレ
+  playClear() {
+    this.stopBgm();
+    const melody = [
+      { f: 523.25, d: 0.12, t: 0.0 },
+      { f: 659.25, d: 0.12, t: 0.12 },
+      { f: 783.99, d: 0.12, t: 0.24 },
+      { f: 1046.50, d: 0.35, t: 0.36 },
+      { f: 783.99, d: 0.12, t: 0.56 },
+      { f: 1046.50, d: 0.5, t: 0.70 }
+    ];
+    melody.forEach(n => this.playTone(n.f, 'triangle', n.d, 0.2, null, n.t));
+  }
+
+  // ゲームオーバー音
+  playGameOver() {
+    this.stopBgm();
+    const melody = [
+      { f: 392.00, d: 0.2, t: 0.0 },
+      { f: 369.99, d: 0.2, t: 0.22 },
+      { f: 349.23, d: 0.2, t: 0.44 },
+      { f: 329.63, d: 0.55, t: 0.66 }
+    ];
+    melody.forEach(n => this.playTone(n.f, 'sawtooth', n.d, 0.16, n.f * 0.9, n.t));
+  }
+
+  // 緊迫感とコミカルさのあるチップチューンBGMループ
+  startBgm() {
+    this.isPlayingBgm = true;
+    if (this.bgmTimer) clearInterval(this.bgmTimer);
+    this.bgmStep = 0;
+
+    // ベース＆メロディパターン（16ステップ）
+    const bassLine = [130.8, 0, 196.0, 0, 146.8, 0, 196.0, 0, 164.8, 0, 196.0, 0, 174.6, 164.8, 146.8, 196.0];
+    const leadLine = [523.3, 0, 659.3, 587.3, 523.3, 0, 392.0, 0, 440.0, 523.3, 587.3, 659.3, 587.3, 0, 493.9, 0];
+
+    const tick = () => {
+      if (!this.isPlayingBgm || this.isMuted) return;
+      const idx = this.bgmStep % 16;
+      const bass = bassLine[idx];
+      const lead = leadLine[idx];
+
+      if (bass > 0) {
+        this.playTone(bass, 'triangle', 0.11, 0.07);
+      }
+      if (lead > 0) {
+        // 残り時間が少ないと音程が半音上がって焦りを演出
+        const pitchShift = this.tempoMultiplier > 1.15 ? 1.05946 : 1.0;
+        this.playTone(lead * pitchShift, 'square', 0.09, 0.045);
+      }
+      this.bgmStep++;
+    };
+
+    this.bgmTimer = setInterval(() => {
+      tick();
+    }, 150 / this.tempoMultiplier);
+  }
+
+  updateTempo(mult) {
+    if (Math.abs(this.tempoMultiplier - mult) > 0.05) {
+      this.tempoMultiplier = mult;
+      if (this.isPlayingBgm && !this.isMuted) {
+        this.startBgm();
+      }
+    }
+  }
+
+  stopBgm() {
+    this.isPlayingBgm = false;
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+}
+
+/**
+ * メインゲームクラス：冷凍食品の平衡線
+ */
+class FrozenBalanceGame {
+  constructor() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.sound = new SoundEngine();
+
+    // UI要素
+    this.hud = document.getElementById('hud');
+    this.hudTime = document.getElementById('hud-time');
+    this.hudFoods = document.getElementById('hud-foods');
+    this.hudTemp = document.getElementById('hud-temp');
+    this.muteBtn = document.getElementById('mute-btn');
+    this.startScreen = document.getElementById('start-screen');
+    this.resultScreen = document.getElementById('result-screen');
+
+    // 画面サイズ・座標系
+    this.width = 0;
+    this.height = 0;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // ゲーム状態
+    this.state = 'TITLE'; // TITLE, PLAYING, RESULT
+    this.timeLeft = 60.0;
+    this.lastTimestamp = 0;
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+    this.warnCooldown = 0;
+
+    // 統計データ
+    this.stats = {
+      hookSuccess: 0,
+      survivedTime: 0
+    };
+
+    // 平衡線とお皿の物理パラメータ
+    this.balanceLineY = 0;
+    this.plate = {
+      pivotX: 0,         // 支点のX座標（プレイヤーが左右操作）
+      targetPivotX: 0,
+      width: 240,
+      height: 14,
+      angle: 0,          // 現在の傾き（ラジアン）
+      angularVel: 0,     // 角速度
+      maxAngle: 0.62     // 限界角度（約35度）
+    };
+
+    // 冷凍食品リスト
+    this.foods = [];
+
+    // 上から降ってくるアイテム（保冷剤・熱風・お邪魔重り）
+    this.fallingItems = [];
+    this.spawnTimer = 1.5;
+
+    // 釣針システム
+    this.hook = {
+      state: 'IDLE',     // IDLE, SHOOTING, RETRACTING
+      originX: 0,
+      originY: 0,
+      tipX: 0,
+      tipY: 0,
+      vx: 0,
+      vy: 0,
+      speed: 1150,
+      retractSpeed: 980,
+      caughtEntity: null, // 引っ掛けたアイテム or 冷凍食品
+      caughtType: null    // 'ITEM' or 'FOOD'
+    };
+
+    // パーティクル＆フローティングテキスト
+    this.particles = [];
+    this.floatingTexts = [];
+
+    // タッチ操作トラッキング
+    this.dragTouchId = null;
+    this.dragLastX = 0;
+
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.bindEvents();
+    requestAnimationFrame((ts) => this.loop(ts));
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.width = rect.width;
+    this.height = rect.height;
+    this.canvas.width = this.width * this.dpr;
+    this.canvas.height = this.height * this.dpr;
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+    // 画面中央よりやや上に「平衡線」を配置
+    this.balanceLineY = this.height * 0.48;
+    this.plate.width = Math.min(this.width * 0.68, 270);
+
+    // 画面下部に釣針のリール基地を配置
+    this.hook.originX = this.width * 0.5;
+    this.hook.originY = this.height - 46;
+    if (this.hook.state === 'IDLE') {
+      this.hook.tipX = this.hook.originX;
+      this.hook.tipY = this.hook.originY - 24;
+    }
+  }
+
+  bindEvents() {
+    // スタート・リトライボタン
+    document.getElementById('start-btn').addEventListener('click', () => {
+      this.sound.init();
+      this.startGame();
+    });
+
+    document.getElementById('retry-btn').addEventListener('click', () => {
+      this.sound.init();
+      this.startGame();
+    });
+
+    // ミュート切替
+    this.muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.init();
+      const muted = this.sound.toggleMute();
+      this.muteBtn.textContent = muted ? '🔇' : '🔊';
+    });
+
+    // タッチ操作（スマホ最適化：マルチタッチ対応でドラッグと釣針発射を同時操作可能）
+    this.canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (this.state !== 'PLAYING') return;
+      this.sound.init();
+
+      const rect = this.canvas.getBoundingClientRect();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        const x = t.clientX - rect.left;
+        const y = t.clientY - rect.top;
+
+        // 平衡線より少し下（画面の58%）より上ならお皿のバランス操作、下なら釣針発射
+        if (y < this.height * 0.58) {
+          if (this.dragTouchId === null) {
+            this.dragTouchId = t.identifier;
+            this.dragLastX = x;
+          }
+        } else {
+          this.fireHook(x, y);
+        }
+      }
+    }, { passive: false });
+
+    this.canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (this.state !== 'PLAYING') return;
+
+      const rect = this.canvas.getBoundingClientRect();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === this.dragTouchId) {
+          const x = t.clientX - rect.left;
+          const dx = x - this.dragLastX;
+          this.dragLastX = x;
+          this.movePivot(dx);
+        }
+      }
+    }, { passive: false });
+
+    const endTouch = (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === this.dragTouchId) {
+          this.dragTouchId = null;
+        }
+      }
+    };
+    this.canvas.addEventListener('touchend', endTouch);
+    this.canvas.addEventListener('touchcancel', endTouch);
+
+    // PCブラウザでのテスト用マウス操作
+    let isMouseDown = false;
+    let mouseLastX = 0;
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (this.state !== 'PLAYING') return;
+      this.sound.init();
+      const rect = this.canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (y < this.height * 0.58) {
+        isMouseDown = true;
+        mouseLastX = x;
+      } else {
+        this.fireHook(x, y);
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isMouseDown || this.state !== 'PLAYING') return;
+      const rect = this.canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const dx = x - mouseLastX;
+      mouseLastX = x;
+      this.movePivot(dx);
+    });
+
+    window.addEventListener('mouseup', () => {
+      isMouseDown = false;
+    });
+  }
+
+  movePivot(dx) {
+    const margin = this.plate.width * 0.35;
+    this.plate.targetPivotX = Math.max(margin, Math.min(this.width - margin, this.plate.targetPivotX + dx * 1.15));
+  }
+
+  // 釣針の発射
+  fireHook(targetX, targetY) {
+    if (this.hook.state !== 'IDLE') return;
+
+    // タップしたX座標の方向へ上向きに発射（角度制限付き）
+    const aimX = Math.max(24, Math.min(this.width - 24, targetX));
+    const aimY = Math.min(targetY, this.balanceLineY - 40);
+    const dx = aimX - this.hook.originX;
+    const dy = aimY - this.hook.originY;
+    const len = Math.hypot(dx, dy) || 1;
+
+    this.hook.state = 'SHOOTING';
+    this.hook.tipX = this.hook.originX;
+    this.hook.tipY = this.hook.originY - 16;
+    this.hook.vx = (dx / len) * this.hook.speed;
+    this.hook.vy = (dy / len) * this.hook.speed;
+    this.hook.caughtEntity = null;
+    this.hook.caughtType = null;
+
+    this.sound.playHookShoot();
+  }
+
+  startGame() {
+    this.state = 'PLAYING';
+    this.timeLeft = 60.0;
+    this.stats = { hookSuccess: 0, survivedTime: 0 };
+    this.shakeTime = 0;
+
+    // お皿初期化
+    this.plate.pivotX = this.width * 0.5;
+    this.plate.targetPivotX = this.width * 0.5;
+    this.plate.angle = 0;
+    this.plate.angularVel = 0;
+
+    // 3種類の冷凍食品をお皿に配置（チャーハン・唐揚げ・グラタン）
+    this.foods = [
+      {
+        id: 0,
+        name: '冷凍チャーハン',
+        emoji: '🍛',
+        localX: -this.plate.width * 0.28, // お皿中心からの相対位置
+        vx: 0,
+        radius: 24,
+        mass: 1.1,
+        temp: -18, // -20℃(カチコチ) 〜 +20℃(完全解凍アウト)
+        fallen: false,
+        worldX: 0,
+        worldY: 0,
+        fallVy: 0,
+        hooked: false
+      },
+      {
+        id: 1,
+        name: '冷凍唐揚げ',
+        emoji: '🍗',
+        localX: 0,
+        vx: 0,
+        radius: 23,
+        mass: 1.0,
+        temp: -18,
+        fallen: false,
+        worldX: 0,
+        worldY: 0,
+        fallVy: 0,
+        hooked: false
+      },
+      {
+        id: 2,
+        name: '冷凍グラタン',
+        emoji: '🥘',
+        localX: this.plate.width * 0.28,
+        vx: 0,
+        radius: 25,
+        mass: 1.2,
+        temp: -18,
+        fallen: false,
+        worldX: 0,
+        worldY: 0,
+        fallVy: 0,
+        hooked: false
+      }
+    ];
+
+    this.fallingItems = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.spawnTimer = 1.0;
+
+    this.hook.state = 'IDLE';
+    this.hook.tipX = this.hook.originX;
+    this.hook.tipY = this.hook.originY - 24;
+    this.hook.caughtEntity = null;
+
+    this.startScreen.classList.add('hidden');
+    this.resultScreen.classList.add('hidden');
+    this.hud.classList.remove('hidden');
+
+    this.sound.updateTempo(1.0);
+    this.sound.startBgm();
+  }
+
+  triggerShake(intensity = 8, duration = 0.25) {
+    this.shakeIntensity = intensity;
+    this.shakeTime = duration;
+  }
+
+  addFloatingText(x, y, text, color = '#ffffff') {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.0,
+      vy: -45
+    });
+  }
+
+  spawnParticles(x, y, color, count = 12, speed = 140) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.3 + Math.random() * 0.7) * speed;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        size: 3 + Math.random() * 4,
+        color,
+        life: 0.4 + Math.random() * 0.35
+      });
+    }
+  }
+
+  // 上から降ってくるアイテム生成（保冷剤・熱風・熱々重り）
+  spawnFallingItem() {
+    const progress = (60 - this.timeLeft) / 60; // 0.0 -> 1.0
+    const r = Math.random();
+
+    // 出現率：保冷剤(38%)、熱風スチーム(34%)、お邪魔重り(28%)
+    let type = 'COOLER';
+    if (r < 0.38) {
+      type = 'COOLER';
+    } else if (r < 0.72) {
+      type = 'STEAM';
+    } else {
+      type = 'WEIGHT';
+    }
+
+    const margin = 48;
+    const x = margin + Math.random() * (this.width - margin * 2);
+    const baseSpeed = 85 + progress * 65;
+
+    const configs = {
+      COOLER: {
+        emoji: '🧊',
+        label: '保冷剤',
+        radius: 22,
+        vy: baseSpeed * 0.95,
+        color: '#5ce1e6'
+      },
+      STEAM: {
+        emoji: '♨️',
+        label: '熱風',
+        radius: 24,
+        vy: baseSpeed * 1.05,
+        color: '#ff6b6b'
+      },
+      WEIGHT: {
+        emoji: '🍳',
+        label: '熱々鉄板',
+        radius: 23,
+        vy: baseSpeed * 1.1,
+        color: '#ff9f43'
+      }
+    };
+
+    const cfg = configs[type];
+    this.fallingItems.push({
+      type,
+      emoji: cfg.emoji,
+      label: cfg.label,
+      x,
+      y: -30,
+      vx: (Math.random() - 0.5) * 28,
+      vy: cfg.vy,
+      radius: cfg.radius,
+      color: cfg.color,
+      hooked: false,
+      wobble: Math.random() * Math.PI * 2
+    });
+  }
+
+  update(dt) {
+    if (this.state !== 'PLAYING') return;
+
+    // 1. タイマー更新
+    this.timeLeft = Math.max(0, this.timeLeft - dt);
+    this.stats.survivedTime = 60.0 - this.timeLeft;
+
+    // 残り15秒からBGMテンポアップ
+    if (this.timeLeft <= 15.0) {
+      this.sound.updateTempo(1.22);
+    }
+
+    if (this.timeLeft <= 0) {
+      this.finishGame(true);
+      return;
+    }
+
+    // シェイク減衰
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+    }
+
+    // 2. お皿の支点移動と物理演算
+    const prevPivotX = this.plate.pivotX;
+    this.plate.pivotX += (this.plate.targetPivotX - this.plate.pivotX) * Math.min(1, dt * 18);
+    const pivotVelX = (this.plate.pivotX - prevPivotX) / dt;
+
+    // お皿の上の食品による回転トルク計算
+    let torque = 0;
+    const activeFoods = this.foods.filter(f => !f.fallen && !f.hooked);
+
+    activeFoods.forEach(f => {
+      // 重心位置による傾きトルク（溶けてくると偏りが大きくなる）
+      const meltFactor = Math.max(0, (f.temp + 20) / 40); // 0(カチコチ) 〜 1(ドロドロ)
+      const effectiveMass = f.mass * (1 + meltFactor * 0.35);
+      torque += (f.localX / (this.plate.width * 0.5)) * effectiveMass * 2.3;
+    });
+
+    // 支点を素早く動かしたときの慣性反動
+    torque -= pivotVelX * 0.0018;
+
+    // わずかな復元バネ力（操作しやすさのため）
+    torque -= this.plate.angle * 0.85;
+
+    this.plate.angularVel += torque * dt;
+    this.plate.angularVel *= Math.pow(0.18, dt); // 減衰
+    this.plate.angle += this.plate.angularVel * dt;
+
+    // 限界角度チェック
+    if (Math.abs(this.plate.angle) > this.plate.maxAngle) {
+      this.plate.angle = Math.sign(this.plate.angle) * this.plate.maxAngle;
+      this.plate.angularVel *= -0.3;
+    }
+
+    // 危険警告音
+    this.warnCooldown = Math.max(0, this.warnCooldown - dt);
+    if (Math.abs(this.plate.angle) > this.plate.maxAngle * 0.78 && this.warnCooldown <= 0) {
+      this.sound.playWarn();
+      this.warnCooldown = 0.45;
+    }
+
+    // 3. 冷凍食品の温度上昇＆滑り物理
+    const cosA = Math.cos(this.plate.angle);
+    const sinA = Math.sin(this.plate.angle);
+
+    this.foods.forEach(f => {
+      if (f.hooked) {
+        // 釣針に引っかかって引きずられている状態
+        f.worldX = this.hook.tipX;
+        f.worldY = this.hook.tipY;
+        return;
+      }
+
+      if (f.fallen) {
+        f.fallVy += 880 * dt;
+        f.worldY += f.fallVy * dt;
+        return;
+      }
+
+      // 自然解凍（1秒あたり約0.55℃上昇）
+      f.temp = Math.min(20, f.temp + 0.55 * dt);
+
+      // 温度に応じた摩擦係数（-18℃以下はほぼ滑らない、0℃を超えるとヌルヌル滑る）
+      const thawRatio = Math.max(0, Math.min(1, (f.temp + 15) / 30));
+      const friction = 0.28 * (1 - thawRatio * 0.88); // 0.28 -> 0.033
+
+      // 斜面重力加速度
+      const gravitySlide = Math.sin(this.plate.angle) * 480;
+      const frictionForce = Math.sign(gravitySlide) * Math.min(Math.abs(gravitySlide), friction * 480);
+
+      // 摩擦を上回る傾き、または速度がある場合のみ滑る
+      if (Math.abs(gravitySlide) > friction * 480 || Math.abs(f.vx) > 2) {
+        f.vx += (gravitySlide - frictionForce) * dt;
+      } else {
+        f.vx = 0;
+      }
+
+      // 支点の急加速による横滑り
+      f.vx -= pivotVelX * 0.12 * thawRatio * dt;
+      f.vx *= Math.pow(0.15, dt);
+      f.localX += f.vx * dt;
+
+      // 食品同士の軽い反発
+      activeFoods.forEach(other => {
+        if (f.id !== other.id && !other.fallen && !other.hooked) {
+          const dist = f.localX - other.localX;
+          const minDist = (f.radius + other.radius) * 0.85;
+          if (Math.abs(dist) < minDist) {
+            const push = (minDist - Math.abs(dist)) * 0.5 * (dist >= 0 ? 1 : -1);
+            f.localX += push;
+          }
+        }
+      });
+
+      // ワールド座標計算
+      f.worldX = this.plate.pivotX + f.localX * cosA + (f.radius + 4) * sinA;
+      f.worldY = this.balanceLineY + f.localX * sinA - (f.radius + 4) * cosA;
+
+      // お皿の端から落ちたか判定
+      if (Math.abs(f.localX) > this.plate.width * 0.52) {
+        f.fallen = true;
+        f.fallVy = 80;
+        this.sound.playDrop();
+        this.triggerShake(12, 0.35);
+        this.addFloatingText(f.worldX, f.worldY - 20, `${f.name}が落下！`, '#ff5e5e');
+        this.spawnParticles(f.worldX, f.worldY, '#ff6b6b', 16);
+      }
+
+      // 完全解凍（+20℃到達）でドロドロ消滅アウト
+      if (f.temp >= 20 && !f.fallen) {
+        f.fallen = true;
+        f.fallVy = 120;
+        this.sound.playDrop();
+        this.triggerShake(12, 0.35);
+        this.addFloatingText(f.worldX, f.worldY - 20, '完全に溶けきった！', '#ff9f43');
+        this.spawnParticles(f.worldX, f.worldY, '#ffd166', 16);
+      }
+    });
+
+    // 4. 降下アイテムのスポーン＆更新
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnFallingItem();
+      // 後半ほど出現間隔が短くなる
+      const interval = Math.max(1.15, 2.3 - (60 - this.timeLeft) * 0.018);
+      this.spawnTimer = interval;
+    }
+
+    for (let i = this.fallingItems.length - 1; i >= 0; i--) {
+      const item = this.fallingItems[i];
+      if (item.hooked) {
+        item.x = this.hook.tipX;
+        item.y = this.hook.tipY;
+        continue;
+      }
+
+      item.wobble += dt * 4;
+      item.x += (item.vx + Math.sin(item.wobble) * 18) * dt;
+      item.y += item.vy * dt;
+
+      // 画面端バウンド
+      if (item.x < 30 || item.x > this.width - 30) {
+        item.vx *= -1;
+        item.x = Math.max(30, Math.min(this.width - 30, item.x));
+      }
+
+      // お皿への衝突判定
+      const relX = (item.x - this.plate.pivotX) * cosA + (item.y - this.balanceLineY) * sinA;
+      const relY = -(item.x - this.plate.pivotX) * sinA + (item.y - this.balanceLineY) * cosA;
+
+      if (Math.abs(relX) <= this.plate.width * 0.52 && Math.abs(relY) <= item.radius + 12) {
+        this.onItemHitPlate(item, relX);
+        this.fallingItems.splice(i, 1);
+        continue;
+      }
+
+      // 画面下へ消えた場合
+      if (item.y > this.height + 50) {
+        this.fallingItems.splice(i, 1);
+      }
+    }
+
+    // 5. 釣針（フック）の更新
+    this.updateHook(dt);
+
+    // 6. パーティクル・テキスト更新
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 240 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    // 7. 全滅チェック
+    const remaining = this.foods.filter(f => !f.fallen);
+    if (remaining.length === 0) {
+      this.finishGame(false);
+      return;
+    }
+
+    // 8. HUD更新
+    this.updateHud(remaining);
+  }
+
+  // 降ってきたアイテムがお皿に当たったときの処理
+  onItemHitPlate(item, relX) {
+    if (item.type === 'COOLER') {
+      // 保冷剤がお皿に落ちてきた場合（少し冷却されるが衝撃で傾く）
+      this.sound.playCool();
+      this.plate.angularVel += (relX / this.plate.width) * 1.4;
+      this.foods.forEach(f => {
+        if (!f.fallen) f.temp = Math.max(-20, f.temp - 7);
+      });
+      this.addFloatingText(item.x, item.y - 15, '保冷剤着地！-7℃', '#5ce1e6');
+      this.spawnParticles(item.x, item.y, '#5ce1e6', 14);
+    } else if (item.type === 'STEAM') {
+      // 熱風直撃！温度急上昇
+      this.sound.playDrop();
+      this.triggerShake(7, 0.2);
+      this.foods.forEach(f => {
+        if (!f.fallen) {
+          const distFactor = Math.max(0.3, 1 - Math.abs(f.localX - relX) / 180);
+          f.temp = Math.min(20, f.temp + 12 * distFactor);
+        }
+      });
+      this.addFloatingText(item.x, item.y - 15, '熱風直撃！温度上昇🔥', '#ff6b6b');
+      this.spawnParticles(item.x, item.y, '#ff6b6b', 16);
+    } else if (item.type === 'WEIGHT') {
+      // 熱々鉄板が激突！大きく傾き＋加熱
+      this.sound.playDrop();
+      this.triggerShake(11, 0.3);
+      this.plate.angularVel += (relX / (this.plate.width * 0.5)) * 2.6;
+      this.foods.forEach(f => {
+        if (!f.fallen) f.temp = Math.min(20, f.temp + 8);
+      });
+      this.addFloatingText(item.x, item.y - 15, '熱々鉄板激突！傾く！', '#ff9f43');
+      this.spawnParticles(item.x, item.y, '#ff9f43', 18);
+    }
+  }
+
+  updateHook(dt) {
+    const h = this.hook;
+    if (h.state === 'IDLE') {
+      h.tipX = h.originX;
+      h.tipY = h.originY - 24;
+      return;
+    }
+
+    if (h.state === 'SHOOTING') {
+      h.tipX += h.vx * dt;
+      h.tipY += h.vy * dt;
+
+      // 画面上端・左右端に達したら巻き戻し開始
+      if (h.tipY <= 55 || h.tipX <= 16 || h.tipX >= this.width - 16) {
+        h.state = 'RETRACTING';
+        return;
+      }
+
+      // 1) 降下アイテムとの当たり判定（優先）
+      for (let i = 0; i < this.fallingItems.length; i++) {
+        const item = this.fallingItems[i];
+        const dist = Math.hypot(h.tipX - item.x, h.tipY - item.y);
+        if (dist <= item.radius + 14) {
+          item.hooked = true;
+          h.caughtEntity = item;
+          h.caughtType = 'ITEM';
+          h.state = 'RETRACTING';
+          this.sound.playHookHit();
+          this.spawnParticles(item.x, item.y, '#ffffff', 8, 90);
+          return;
+        }
+      }
+
+      // 2) お皿の上の冷凍食品との当たり判定（誤爆リスク！）
+      for (let i = 0; i < this.foods.length; i++) {
+        const f = this.foods[i];
+        if (f.fallen || f.hooked) continue;
+        const dist = Math.hypot(h.tipX - f.worldX, h.tipY - f.worldY);
+        if (dist <= f.radius + 8) {
+          f.hooked = true;
+          h.caughtEntity = f;
+          h.caughtType = 'FOOD';
+          h.state = 'RETRACTING';
+          this.sound.playHookHit();
+          this.triggerShake(9, 0.25);
+          this.addFloatingText(f.worldX, f.worldY - 24, `あっ！${f.name}を引っ掛けた！`, '#ff5e5e');
+          return;
+        }
+      }
+    } else if (h.state === 'RETRACTING') {
+      const dx = h.originX - h.tipX;
+      const dy = (h.originY - 16) - h.tipY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= 22) {
+        // リール回収完了時の処理
+        if (h.caughtEntity) {
+          if (h.caughtType === 'ITEM') {
+            const item = h.caughtEntity;
+            const idx = this.fallingItems.indexOf(item);
+            if (idx !== -1) this.fallingItems.splice(idx, 1);
+
+            if (item.type === 'COOLER') {
+              // 保冷剤を釣った！お皿全体を急速冷却！
+              this.sound.playCool();
+              this.stats.hookSuccess++;
+              this.foods.forEach(f => {
+                if (!f.fallen) f.temp = Math.max(-20, f.temp - 14);
+              });
+              this.addFloatingText(h.originX, h.originY - 50, '🧊保冷剤キャッチ！全体-14℃！', '#5ce1e6');
+              this.spawnParticles(h.originX, h.originY - 30, '#5ce1e6', 20);
+            } else {
+              // お邪魔アイテム（熱風・鉄板）を釣って除去！
+              this.sound.playTrash();
+              this.stats.hookSuccess++;
+              this.addFloatingText(h.originX, h.originY - 50, `${item.label}を撃退！`, '#8aff80');
+              this.spawnParticles(h.originX, h.originY - 30, '#8aff80', 14);
+            }
+          } else if (h.caughtType === 'FOOD') {
+            // 自爆！冷凍食品を引きずり落としてしまった！
+            const f = h.caughtEntity;
+            f.hooked = false;
+            f.fallen = true;
+            f.fallVy = 200;
+            this.sound.playDrop();
+            this.triggerShake(14, 0.4);
+            this.addFloatingText(h.originX, h.originY - 55, `自爆！${f.name}を釣ってしまった…`, '#ff5555');
+          }
+        }
+
+        h.caughtEntity = null;
+        h.caughtType = null;
+        h.state = 'IDLE';
+        h.tipX = h.originX;
+        h.tipY = h.originY - 24;
+      } else {
+        h.tipX += (dx / dist) * h.retractSpeed * dt;
+        h.tipY += (dy / dist) * h.retractSpeed * dt;
+      }
+    }
+  }
+
+  updateHud(remainingFoods) {
+    this.hudTime.textContent = this.timeLeft.toFixed(1);
+    if (this.timeLeft <= 10.0) {
+      this.hudTime.classList.add('hud-timer-danger');
+    } else {
+      this.hudTime.classList.remove('hud-timer-danger');
+    }
+
+    this.hudFoods.textContent = `${remainingFoods.length} / 3`;
+
+    const avgTemp = remainingFoods.reduce((sum, f) => sum + f.temp, 0) / remainingFoods.length;
+    const tempInt = Math.round(avgTemp);
+    this.hudTemp.textContent = `${tempInt > 0 ? '+' : ''}${tempInt}℃`;
+    this.hudTemp.style.color = tempInt <= -8 ? '#5ce1e6' : (tempInt <= 4 ? '#ffd166' : '#ff5e5e');
+  }
+
+  finishGame(isClear) {
+    this.state = 'RESULT';
+    this.hud.classList.add('hidden');
+    this.resultScreen.classList.remove('hidden');
+
+    const remaining = this.foods.filter(f => !f.fallen);
+    const avgTemp = remaining.length > 0
+      ? Math.round(remaining.reduce((s, f) => s + f.temp, 0) / remaining.length)
+      : 20;
+
+    const badge = document.getElementById('result-badge');
+    const title = document.getElementById('result-title');
+    const rankEl = document.getElementById('result-rank');
+    const comment = document.getElementById('result-comment');
+
+    rankEl.className = 'rank-badge';
+
+    if (isClear) {
+      this.sound.playClear();
+      badge.textContent = '60 SECONDS SURVIVED!';
+      title.textContent = '冷凍保存成功！';
+
+      if (remaining.length === 3 && avgTemp <= -8) {
+        rankEl.textContent = 'S';
+        rankEl.classList.add('rank-S');
+        comment.textContent = '神業の平衡感覚！3品すべてカチコチのまま守り抜いた！';
+      } else if (remaining.length === 3) {
+        rankEl.textContent = 'A';
+        rankEl.classList.add('rank-A');
+        comment.textContent = '素晴らしい！3品ともお皿から落とさず完走！';
+      } else if (remaining.length === 2) {
+        rankEl.textContent = 'B';
+        rankEl.classList.add('rank-B');
+        comment.textContent = 'ナイスバランス！2品の冷凍食品を死守した！';
+      } else {
+        rankEl.textContent = 'C';
+        rankEl.classList.add('rank-C');
+        comment.textContent = 'ギリギリ生還！最後の1品を執念で守り切った！';
+      }
+    } else {
+      this.sound.playGameOver();
+      badge.textContent = 'GAME OVER';
+      title.textContent = '全品ロスト…';
+      rankEl.textContent = 'F';
+      rankEl.classList.add('rank-F');
+      comment.textContent = '平衡線から滑り落ちるか、すべて溶けきってしまった！';
+    }
+
+    document.getElementById('stat-time').textContent = `${this.stats.survivedTime.toFixed(1)} 秒`;
+    document.getElementById('stat-foods').textContent = `${remaining.length} / 3 個`;
+    document.getElementById('stat-temp').textContent = remaining.length > 0 ? `${avgTemp > 0 ? '+' : ''}${avgTemp} ℃` : '全滅';
+    document.getElementById('stat-hook').textContent = `${this.stats.hookSuccess} 回`;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    ctx.save();
+
+    // 画面シェイク適用
+    if (this.shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * this.shakeIntensity * 2;
+      const sy = (Math.random() - 0.5) * this.shakeIntensity * 2;
+      ctx.translate(sx, sy);
+    }
+
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    // 1. 背景の操作エリアガイド（上：バランス操作／下：釣針エリア）
+    this.drawBackgroundZones(ctx);
+
+    // 2. 画面中央を貫く「平衡線」
+    this.drawBalanceLine(ctx);
+
+    // 3. 釣針の糸とフック（お皿の後ろ〜リールまで）
+    this.drawHook(ctx);
+
+    // 4. 平衡線の上で傾くお皿と支点
+    this.drawPlate(ctx);
+
+    // 5. お皿の上の冷凍食品（温度に応じた氷結晶＆湯気エフェクト付き）
+    this.drawFoods(ctx);
+
+    // 6. 上から降ってくるアイテム
+    this.drawFallingItems(ctx);
+
+    // 7. パーティクル＆フローティングテキスト
+    this.drawEffects(ctx);
+
+    ctx.restore();
+  }
+
+  drawBackgroundZones(ctx) {
+    const splitY = this.height * 0.58;
+
+    // 下部のフィッシングエリア境界の淡いグラデーション
+    const grad = ctx.createLinearGradient(0, splitY, 0, this.height);
+    grad.addColorStop(0, 'rgba(0, 180, 255, 0.03)');
+    grad.addColorStop(1, 'rgba(0, 140, 220, 0.14)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, splitY, this.width, this.height - splitY);
+
+    // 操作エリアヒント（薄く表示）
+    ctx.fillStyle = 'rgba(158, 197, 232, 0.22)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('◀ 左右ドラッグで平衡調整 ▶', this.width * 0.5, this.balanceLineY - 95);
+    ctx.fillText('▲ タップで釣針発射 ▲', this.width * 0.5, this.height - 96);
+  }
+
+  drawBalanceLine(ctx) {
+    const y = this.balanceLineY;
+    const dangerRatio = Math.abs(this.plate.angle) / this.plate.maxAngle;
+    const isDanger = dangerRatio > 0.72;
+
+    ctx.save();
+    // グロー効果
+    ctx.strokeStyle = isDanger ? 'rgba(255, 75, 75, 0.85)' : 'rgba(92, 225, 230, 0.75)';
+    ctx.lineWidth = isDanger ? 3 : 2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(this.width, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 両端の基準マーカー（水平ゼロライン）
+    ctx.fillStyle = isDanger ? '#ff5e5e' : '#5ce1e6';
+    ctx.beginPath();
+    ctx.moveTo(0, y - 6);
+    ctx.lineTo(10, y);
+    ctx.lineTo(0, y + 6);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(this.width, y - 6);
+    ctx.lineTo(this.width - 10, y);
+    ctx.lineTo(this.width, y + 6);
+    ctx.fill();
+
+    // 平衡線ラベル
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = isDanger ? '#ff8080' : 'rgba(92, 225, 230, 0.7)';
+    ctx.textAlign = 'left';
+    ctx.fillText('EQUILIBRIUM LINE // 平衡線', 14, y - 8);
+    ctx.restore();
+  }
+
+  drawPlate(ctx) {
+    const px = this.plate.pivotX;
+    const py = this.balanceLineY;
+
+    ctx.save();
+    ctx.translate(px, py);
+
+    // 支点（バランススライダー）の描画
+    ctx.fillStyle = '#24c6dc';
+    ctx.beginPath();
+    ctx.moveTo(0, 2);
+    ctx.lineTo(-14, 24);
+    ctx.lineTo(14, 24);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 傾くお皿本体
+    ctx.rotate(this.plate.angle);
+
+    const w = this.plate.width;
+    const h = this.plate.height;
+
+    // お皿の影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5 + 3, -h * 0.5 + 4, w, h, 8);
+    ctx.fill();
+
+    // お皿のボディ（陶器風の白〜水色グラデーション）
+    const plateGrad = ctx.createLinearGradient(0, -h, 0, h);
+    plateGrad.addColorStop(0, '#ffffff');
+    plateGrad.addColorStop(1, '#b8e2f8');
+    ctx.fillStyle = plateGrad;
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 8);
+    ctx.fill();
+
+    // お皿の縁のライン
+    ctx.strokeStyle = '#48b1ff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 中央メモリ（重心の目安）
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillRect(-2, -h * 0.5, 4, h);
+
+    ctx.restore();
+  }
+
+  drawFoods(ctx) {
+    this.foods.forEach(f => {
+      ctx.save();
+      ctx.translate(f.worldX, f.worldY);
+
+      if (!f.fallen && !f.hooked) {
+        ctx.rotate(this.plate.angle);
+      } else {
+        ctx.rotate(f.worldY * 0.02);
+      }
+
+      // 温度に応じたオーラ（冷たいと水色、溶けるとオレンジ湯気）
+      const thawRatio = Math.max(0, Math.min(1, (f.temp + 18) / 36));
+      if (thawRatio < 0.45) {
+        // 冷凍オーラ（氷の結晶リング）
+        ctx.strokeStyle = `rgba(92, 225, 230, ${0.85 - thawRatio})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 解凍警告リング（赤く点滅）
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.015);
+        ctx.strokeStyle = `rgba(255, 94, 94, ${0.4 + pulse * 0.6})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 食品背景円
+      ctx.fillStyle = thawRatio < 0.5 ? 'rgba(20, 65, 105, 0.9)' : 'rgba(110, 40, 35, 0.9)';
+      ctx.beginPath();
+      ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 絵文字アイコン
+      ctx.font = '28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(f.emoji, 0, 1);
+
+      // 霜エフェクト（冷たいとき）
+      if (f.temp < -5) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('❄️', -f.radius * 0.65, -f.radius * 0.65);
+      } else if (f.temp > 2) {
+        // 溶けて水滴・湯気エフェクト
+        ctx.fillStyle = 'rgba(255, 220, 180, 0.85)';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('💧', f.radius * 0.65, -f.radius * 0.65);
+      }
+
+      // 温度ミニバッジ（頭上に表示）
+      if (!f.fallen) {
+        const tInt = Math.round(f.temp);
+        ctx.fillStyle = 'rgba(7, 20, 38, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(-20, -f.radius - 18, 40, 14, 6);
+        ctx.fill();
+
+        ctx.fillStyle = tInt <= -6 ? '#7ef2ff' : (tInt <= 5 ? '#ffd166' : '#ff6b6b');
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`${tInt > 0 ? '+' : ''}${tInt}℃`, 0, -f.radius - 11);
+      }
+
+      ctx.restore();
+    });
+  }
+
+  drawFallingItems(ctx) {
+    this.fallingItems.forEach(item => {
+      ctx.save();
+      ctx.translate(item.x, item.y);
+
+      // アイテムの外枠グロー
+      ctx.fillStyle = item.type === 'COOLER'
+        ? 'rgba(92, 225, 230, 0.25)'
+        : 'rgba(255, 107, 107, 0.25)';
+      ctx.beginPath();
+      ctx.arc(0, 0, item.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = item.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = '26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.emoji, 0, 1);
+
+      // 釣針ターゲットマーク
+      ctx.fillStyle = item.color;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(item.label, 0, item.radius + 12);
+
+      ctx.restore();
+    });
+  }
+
+  drawHook(ctx) {
+    const h = this.hook;
+    ctx.save();
+
+    // 釣り糸（ライン）
+    ctx.strokeStyle = h.state === 'IDLE' ? 'rgba(255, 209, 102, 0.5)' : '#ffe66d';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(h.originX, h.originY);
+    ctx.lineTo(h.tipX, h.tipY);
+    ctx.stroke();
+
+    // 下部のリール台座
+    ctx.fillStyle = '#1b3b5c';
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(h.originX, h.originY, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🎣', h.originX, h.originY + 1);
+
+    // 釣針（フック先端）の描画
+    const angle = Math.atan2(h.tipY - h.originY, h.tipX - h.originX) + Math.PI * 0.5;
+    ctx.translate(h.tipX, h.tipY);
+    ctx.rotate(h.state === 'IDLE' ? 0 : angle);
+
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(0, -6);
+    ctx.arc(-5, -6, 5, 0, Math.PI, true);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawEffects(ctx) {
+    // パーティクル
+    this.particles.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life * 1.5);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // フローティングテキスト
+    this.floatingTexts.forEach(ft => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.3));
+      ctx.font = '900 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(5, 15, 28, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    });
+  }
+
+  loop(timestamp) {
+    if (!this.lastTimestamp) this.lastTimestamp = timestamp;
+    const dt = Math.min(0.05, (timestamp - this.lastTimestamp) / 1000);
+    this.lastTimestamp = timestamp;
+
+    this.update(dt);
+    this.draw();
+
+    requestAnimationFrame((ts) => this.loop(ts));
+  }
+}
+
+// ウィンドウ読み込み完了後に起動
+window.addEventListener('load', () => {
+  new FrozenBalanceGame();
+});
+</script>
+</body>
+</html>
