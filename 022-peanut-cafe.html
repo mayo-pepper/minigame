@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>純喫茶ピーナッツ望遠鏡</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #1a110b;
+    overflow: hidden;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    color: #f5ebd6;
+  }
+  #gameContainer {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    background: #2b1d14;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(20, 12, 7, 0.9);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: 25px;
+    color: #f7c968;
+    text-shadow: 2px 2px 0 #5c3317;
+    margin: 0 0 8px 0;
+    letter-spacing: 1px;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #d4b895;
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .rule-box {
+    background: rgba(62, 41, 27, 0.92);
+    border: 2px solid #b8864b;
+    border-radius: 10px;
+    padding: 12px 15px;
+    font-size: 12.5px;
+    text-align: left;
+    line-height: 1.65;
+    margin-bottom: 20px;
+    width: 100%;
+  }
+  .rule-box strong {
+    color: #ffcf6e;
+  }
+  .btn {
+    background: linear-gradient(180deg, #e09f3e, #b5731c);
+    color: #1f1209;
+    border: 2px solid #ffe0a3;
+    border-radius: 30px;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    transition: transform 0.1s;
+  }
+  .btn:active {
+    transform: scale(0.95);
+  }
+  #resultScore {
+    font-size: 42px;
+    font-weight: bold;
+    color: #ffcf6e;
+    margin: 10px 0;
+  }
+  #resultRank {
+    font-size: 18px;
+    color: #9be070;
+    margin-bottom: 15px;
+    font-weight: bold;
+  }
+  #resultStats {
+    font-size: 13px;
+    color: #d4b895;
+    margin-bottom: 20px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- タイトル画面 -->
+  <div id="startScreen" class="overlay">
+    <h1>純喫茶ピーナッツ望遠鏡</h1>
+    <div class="subtitle">〜覗いて見極め、落花生で撃ち抜く〜</div>
+    <div class="rule-box">
+      <strong>① 肉眼では「？」：</strong>遠くの席の注文は、肉眼だと何粒必要か見えません！<br>
+      <strong>② ドラッグで望遠鏡：</strong>指を押し当てて動かすと望遠鏡が展開！注文内容と<strong>必要粒数（1粒 or 2粒）</strong>が判明します。<br>
+      <strong>③ 指を離して発射：</strong>落花生の殻が飛んで割れた豆がカップへ！<br>
+      ・金色の<strong>「双子殻」</strong>は1発で2粒分の豆が飛び出します。<br>
+      ・<span style="color:#ff9f1c;">1粒注文に2粒当てると「溢れミス」</span>になるため、覗いて狙い撃ち！
+    </div>
+    <button class="btn" id="startBtn">開店する（音が出ます）</button>
+  </div>
+
+  <!-- リザルト画面 -->
+  <div id="resultScreen" class="overlay hidden">
+    <h1>本日の営業終了</h1>
+    <div id="resultScore">0 点</div>
+    <div id="resultRank">見習いバリスタ</div>
+    <div id="resultStats"></div>
+    <button class="btn" id="retryBtn">もう一度営業する</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const startScreen = document.getElementById('startScreen');
+  const resultScreen = document.getElementById('resultScreen');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+
+  let width, height, dpr;
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    width = rect.width;
+    height = rect.height;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Web Audio API ---
+  let audioCtx = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playNoise(duration, vol = 0.15) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const bufferSize = audioCtx.sampleRate * duration;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1250;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start(now);
+  }
+
+  const SFX = {
+    scopeIn: () => playTone(300, 'sine', 0.11, 0.08, 680),
+    shoot: () => {
+      playTone(210, 'triangle', 0.16, 0.14, 560);
+      playNoise(0.07, 0.07);
+    },
+    crack: () => {
+      playNoise(0.11, 0.24);
+      playTone(660, 'square', 0.06, 0.11, 1080);
+      setTimeout(() => playTone(920, 'sine', 0.14, 0.14, 1360), 45);
+    },
+    success: () => {
+      playTone(587.33, 'triangle', 0.09, 0.14);
+      setTimeout(() => playTone(783.99, 'triangle', 0.09, 0.14), 65);
+      setTimeout(() => playTone(1046.5, 'triangle', 0.22, 0.17), 130);
+    },
+    overflow: () => {
+      // 溢れミス
+      playTone(240, 'sawtooth', 0.22, 0.14, 110);
+    },
+    miss: () => playTone(155, 'sawtooth', 0.18, 0.09, 95),
+    angry: () => {
+      playTone(130, 'sawtooth', 0.35, 0.18, 75);
+      playTone(138, 'sawtooth', 0.35, 0.18, 80);
+    }
+  };
+
+  const bassLine = [130.81, 164.81, 196.00, 220.00, 174.61, 220.00, 196.00, 146.83];
+  const chordNotes = [
+    [261.63, 329.63, 392.00, 493.88],
+    [293.66, 349.23, 440.00, 523.25],
+    [329.63, 392.00, 493.88, 587.33],
+    [293.66, 349.23, 440.00, 523.25]
+  ];
+
+  function startBGM() {
+    stopBGM();
+    bgmStep = 0;
+    bgmTimer = setInterval(() => {
+      if (!gameState.running) return;
+      const freq = bassLine[bgmStep % bassLine.length];
+      playTone(freq, 'sine', 0.28, 0.07);
+      if (bgmStep % 2 === 0) {
+        const chord = chordNotes[(bgmStep / 2) % chordNotes.length];
+        chord.forEach(n => playTone(n, 'triangle', 0.32, 0.025));
+      }
+      bgmStep++;
+    }, 340);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // --- ゲーム状態 ---
+  const GAME_DURATION = 50;
+  const SEATS = [
+    { id: 0, xRatio: 0.20, yRatio: 0.27 },
+    { id: 1, xRatio: 0.50, yRatio: 0.23 },
+    { id: 2, xRatio: 0.80, yRatio: 0.27 },
+    { id: 3, xRatio: 0.25, yRatio: 0.44 },
+    { id: 4, xRatio: 0.75, yRatio: 0.44 }
+  ];
+
+  const MENU_TYPES = [
+    { name: 'ブレンド', color: '#8d5524', points: 120, needed: 1 },
+    { name: 'Wエスプレッソ', color: '#3b1e08', points: 260, needed: 2 },
+    { name: 'クリームソーダ', color: '#2ec4b6', points: 180, needed: 1 },
+    { name: '大盛りナポリタン', color: '#e63946', points: 300, needed: 2 }
+  ];
+
+  const gameState = {
+    running: false,
+    timeLeft: GAME_DURATION,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    servedCount: 0,
+    angryCount: 0,
+    shakeTime: 0,
+    shakeIntensity: 0,
+    isAiming: false,
+    // レンズ中心（指の少し上にオフセットして指で隠れにくくする）
+    lensX: 200,
+    lensY: 250,
+    dragStartX: 0,
+    dragStartY: 0,
+    lensStartX: 0,
+    lensStartY: 0,
+    nextIsTwin: false,
+    orders: [],
+    peanuts: [],
+    beans: [],
+    particles: [],
+    floatingTexts: [],
+    spawnCooldown: 0,
+    lastTime: 0
+  };
+
+  function triggerShake(intensity, duration = 0.2) {
+    gameState.shakeIntensity = intensity;
+    gameState.shakeTime = duration;
+  }
+
+  function addFloatingText(x, y, text, color = '#ffcf6e', size = 18) {
+    gameState.floatingTexts.push({
+      x, y, text, color, size,
+      vy: -45,
+      life: 1.0
+    });
+  }
+
+  function createParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 60 + Math.random() * 140;
+      gameState.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 3 + Math.random() * 4,
+        color,
+        life: 0.5 + Math.random() * 0.3
+      });
+    }
+  }
+
+  function spawnOrder() {
+    const emptySeats = SEATS.filter(s => !gameState.orders.some(o => o.seatId === s.id));
+    if (emptySeats.length === 0) return;
+
+    const seat = emptySeats[Math.floor(Math.random() * emptySeats.length)];
+    const elapsed = GAME_DURATION - gameState.timeLeft;
+    const type = MENU_TYPES[Math.floor(Math.random() * MENU_TYPES.length)];
+    const maxPatience = Math.max(8.0, 13.0 - elapsed * 0.08);
+
+    gameState.orders.push({
+      seatId: seat.id,
+      x: width * seat.xRatio,
+      y: height * seat.yRatio,
+      type,
+      hits: 0,
+      patience: maxPatience,
+      maxPatience,
+      bobPhase: Math.random() * Math.PI * 2,
+      scale: 0.1
+    });
+  }
+
+  function rollNextPeanut() {
+    gameState.nextIsTwin = Math.random() < 0.38;
+  }
+
+  function shootPeanut(targetX, targetY) {
+    const startX = width * 0.5;
+    const startY = height * 0.88;
+    const dist = Math.hypot(targetX - startX, targetY - startY);
+    if (dist < 30) return;
+
+    SFX.shoot();
+    const isTwin = gameState.nextIsTwin;
+    rollNextPeanut();
+
+    gameState.peanuts.push({
+      startX, startY,
+      targetX, targetY,
+      x: startX, y: startY,
+      t: 0,
+      duration: 0.35,
+      rotation: 0,
+      rotSpeed: (Math.random() > 0.5 ? 1 : -1) * 14,
+      isTwin
+    });
+  }
+
+  // --- 入力イベント（相対ドラッグで望遠鏡照準をスムーズ操作） ---
+  function getRawPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top
+    };
+  }
+
+  function clampLens() {
+    const pad = 75;
+    gameState.lensX = Math.max(pad, Math.min(width - pad, gameState.lensX));
+    gameState.lensY = Math.max(85, Math.min(height * 0.68, gameState.lensY));
+  }
+
+  function onPointerDown(e) {
+    if (!gameState.running) return;
+    e.preventDefault();
+    const pos = getRawPos(e);
+    gameState.isAiming = true;
+    gameState.dragStartX = pos.x;
+    gameState.dragStartY = pos.y;
+    // 押した位置の少し上（指に隠れない位置）にレンズを構える
+    gameState.lensX = pos.x;
+    gameState.lensY = pos.y - 55;
+    gameState.lensStartX = gameState.lensX;
+    gameState.lensStartY = gameState.lensY;
+    clampLens();
+    SFX.scopeIn();
+  }
+
+  function onPointerMove(e) {
+    if (!gameState.running || !gameState.isAiming) return;
+    e.preventDefault();
+    const pos = getRawPos(e);
+    const dx = pos.x - gameState.dragStartX;
+    const dy = pos.y - gameState.dragStartY;
+    gameState.lensX = gameState.lensStartX + dx * 1.15;
+    gameState.lensY = gameState.lensStartY + dy * 1.15;
+    clampLens();
+  }
+
+  function onPointerUp(e) {
+    if (!gameState.running || !gameState.isAiming) return;
+    e.preventDefault();
+    gameState.isAiming = false;
+    shootPeanut(gameState.lensX, gameState.lensY);
+  }
+
+  canvas.addEventListener('mousedown', onPointerDown);
+  window.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('mouseup', onPointerUp);
+
+  canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+  window.addEventListener('touchmove', onPointerMove, { passive: false });
+  window.addEventListener('touchend', onPointerUp, { passive: false });
+
+  // --- ゲーム開始・終了 ---
+  function startGame() {
+    initAudio();
+    startScreen.classList.add('hidden');
+    resultScreen.classList.add('hidden');
+
+    gameState.running = true;
+    gameState.timeLeft = GAME_DURATION;
+    gameState.score = 0;
+    gameState.combo = 0;
+    gameState.maxCombo = 0;
+    gameState.servedCount = 0;
+    gameState.angryCount = 0;
+    gameState.orders = [];
+    gameState.peanuts = [];
+    gameState.beans = [];
+    gameState.particles = [];
+    gameState.floatingTexts = [];
+    gameState.spawnCooldown = 0.4;
+    gameState.isAiming = false;
+    rollNextPeanut();
+    gameState.lastTime = performance.now();
+
+    spawnOrder();
+    spawnOrder();
+    startBGM();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function endGame() {
+    gameState.running = false;
+    gameState.isAiming = false;
+    stopBGM();
+
+    document.getElementById('resultScore').textContent = `${gameState.score.toLocaleString()} 点`;
+    let rank = '見習いバリスタ';
+    if (gameState.score >= 4000) rank = '伝説の落花生スナイパーマスター';
+    else if (gameState.score >= 2600) rank = '純喫茶の凄腕狙撃手';
+    else if (gameState.score >= 1500) rank = '一人前の喫茶マスター';
+    else if (gameState.score >= 700) rank = 'バイトリーダー';
+
+    document.getElementById('resultRank').textContent = `称号：${rank}`;
+    document.getElementById('resultStats').innerHTML = `
+      提供成功数：<strong>${gameState.servedCount} 杯</strong><br>
+      最大コンボ：<strong>${gameState.maxCombo} 連続</strong><br>
+      ブチギレ退店：<strong>${gameState.angryCount} 名</strong>
+    `;
+    resultScreen.classList.remove('hidden');
+  }
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+
+  // --- 更新処理 ---
+  function update(dt) {
+    gameState.timeLeft -= dt;
+    if (gameState.timeLeft <= 0) {
+      gameState.timeLeft = 0;
+      endGame();
+      return;
+    }
+
+    if (gameState.shakeTime > 0) {
+      gameState.shakeTime -= dt;
+    }
+
+    gameState.spawnCooldown -= dt;
+    const targetOrders = gameState.timeLeft < 25 ? 4 : 3;
+    if (gameState.spawnCooldown <= 0 && gameState.orders.length < targetOrders) {
+      spawnOrder();
+      gameState.spawnCooldown = Math.max(1.2, 2.3 - (GAME_DURATION - gameState.timeLeft) * 0.02);
+    }
+
+    for (let i = gameState.orders.length - 1; i >= 0; i--) {
+      const o = gameState.orders[i];
+      o.bobPhase += dt * 4;
+      o.scale = Math.min(1, o.scale + dt * 5);
+      o.patience -= dt;
+
+      if (o.patience <= 0) {
+        SFX.angry();
+        triggerShake(10, 0.35);
+        gameState.combo = 0;
+        gameState.angryCount++;
+        createParticles(o.x, o.y, '#ff4d4d', 16);
+        addFloatingText(o.x, o.y - 20, '遅いッ！帰る！💢', '#ff6b6b', 18);
+        gameState.orders.splice(i, 1);
+      }
+    }
+
+    for (let i = gameState.peanuts.length - 1; i >= 0; i--) {
+      const p = gameState.peanuts[i];
+      p.t += dt;
+      const progress = Math.min(1, p.t / p.duration);
+      p.x = p.startX + (p.targetX - p.startX) * progress;
+      const arc = Math.sin(progress * Math.PI) * 90;
+      p.y = p.startY + (p.targetY - p.startY) * progress - arc;
+      p.rotation += p.rotSpeed * dt;
+
+      if (progress >= 1) {
+        let hitOrder = null;
+        let minDist = 52;
+        for (const o of gameState.orders) {
+          const d = Math.hypot(p.targetX - o.x, p.targetY - (o.y - 36));
+          if (d < minDist) {
+            minDist = d;
+            hitOrder = o;
+          }
+        }
+
+        if (hitOrder) {
+          SFX.crack();
+          createParticles(p.targetX, p.targetY, '#e6b87d', 12);
+
+          const beanCount = p.isTwin ? 2 : 1;
+          const nextTotal = hitOrder.hits + beanCount;
+
+          for (let b = 0; b < beanCount; b++) {
+            gameState.beans.push({
+              x: p.targetX + (b === 0 ? -8 : 8),
+              y: p.targetY - 8,
+              targetX: hitOrder.x,
+              targetY: hitOrder.y - 10,
+              t: 0,
+              duration: 0.2
+            });
+          }
+
+          if (nextTotal === hitOrder.type.needed) {
+            // ピッタリ達成！
+            SFX.success();
+            triggerShake(5, 0.14);
+            gameState.combo++;
+            gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
+            gameState.servedCount++;
+
+            const comboMult = Math.min(2.5, 1 + (gameState.combo - 1) * 0.15);
+            const gained = Math.round(hitOrder.type.points * comboMult);
+            gameState.score += gained;
+
+            addFloatingText(hitOrder.x, hitOrder.y - 46, `ピッタリ提供！+${gained}`, '#ffcf6e', 18);
+            if (gameState.combo >= 2) {
+              addFloatingText(hitOrder.x, hitOrder.y - 70, `${gameState.combo} COMBO!`, '#72efdd', 14);
+            }
+
+            createParticles(hitOrder.x, hitOrder.y - 30, hitOrder.type.color, 18);
+            const idx = gameState.orders.indexOf(hitOrder);
+            if (idx !== -1) gameState.orders.splice(idx, 1);
+          } else if (nextTotal < hitOrder.type.needed) {
+            // 2粒必要な注文に1粒だけ命中（あと1粒必要）
+            hitOrder.hits = nextTotal;
+            addFloatingText(hitOrder.x, hitOrder.y - 44, 'あと1粒！🥜', '#ffe066', 16);
+          } else {
+            // 溢れミス（1粒注文に2粒当てたなど）
+            SFX.overflow();
+            triggerShake(8, 0.22);
+            gameState.combo = 0;
+            gameState.score = Math.max(0, gameState.score - 100);
+            addFloatingText(hitOrder.x, hitOrder.y - 46, '入れすぎ溢れ！-100', '#ff6b6b', 17);
+            const idx = gameState.orders.indexOf(hitOrder);
+            if (idx !== -1) gameState.orders.splice(idx, 1);
+          }
+        } else {
+          SFX.miss();
+          gameState.combo = 0;
+          createParticles(p.targetX, p.targetY, '#b08968', 8);
+          addFloatingText(p.targetX, p.targetY - 10, 'スカッ…', '#a89f91', 14);
+        }
+
+        gameState.peanuts.splice(i, 1);
+      }
+    }
+
+    for (let i = gameState.beans.length - 1; i >= 0; i--) {
+      const b = gameState.beans[i];
+      b.t += dt;
+      const pr = Math.min(1, b.t / b.duration);
+      b.x += (b.targetX - b.x) * 0.35;
+      b.y += (b.targetY - b.y) * 0.35 - Math.sin(pr * Math.PI) * 14;
+      if (pr >= 1) gameState.beans.splice(i, 1);
+    }
+
+    for (let i = gameState.particles.length - 1; i >= 0; i--) {
+      const pt = gameState.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 260 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) gameState.particles.splice(i, 1);
+    }
+
+    for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = gameState.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) gameState.floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- 描画処理 ---
+  // showDetails: 望遠鏡レンズ内のみ true（肉眼時は false で粒数・内容を隠す）
+  function drawScene(showDetails = false) {
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, height * 0.65);
+    wallGrad.addColorStop(0, '#2c1810');
+    wallGrad.addColorStop(1, '#4a2c1d');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#6b3e26';
+    ctx.fillRect(0, height * 0.14, width, 8);
+    for (let i = 0; i < 3; i++) {
+      const lx = width * (0.22 + i * 0.28);
+      ctx.strokeStyle = '#1a0f0a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, height * 0.11);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d97724';
+      ctx.beginPath();
+      ctx.arc(lx, height * 0.12, 16, Math.PI, 0);
+      ctx.fill();
+
+      const glow = ctx.createRadialGradient(lx, height * 0.13, 2, lx, height * 0.15, 65);
+      glow.addColorStop(0, 'rgba(255, 214, 130, 0.32)');
+      glow.addColorStop(1, 'rgba(255, 214, 130, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, height * 0.15, 65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#382217';
+    ctx.fillRect(0, height * 0.28, width, height * 0.45);
+
+    SEATS.forEach(seat => {
+      const sx = width * seat.xRatio;
+      const sy = height * seat.yRatio;
+      const isBack = seat.yRatio < 0.35;
+      const scale = isBack ? 0.85 : 1.05;
+
+      ctx.fillStyle = '#1f120b';
+      ctx.beginPath();
+      ctx.arc(sx, sy - 16 * scale, 14 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 6 * scale, 22 * scale, 14 * scale, 0, Math.PI, 0);
+      ctx.fill();
+
+      ctx.fillStyle = '#6f452c';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 14 * scale, 30 * scale, 11 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#9c6644';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+
+    // 注文吹き出し
+    gameState.orders.forEach(o => {
+      const bob = Math.sin(o.bobPhase) * 3;
+      const bx = o.x;
+      const by = o.y - 36 + bob;
+      const patienceRatio = Math.max(0, o.patience / o.maxPatience);
+      const remain = o.type.needed - o.hits;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(o.scale, o.scale);
+
+      let bgCol = showDetails ? '#fffdf7' : '#e8dccb';
+      if (patienceRatio < 0.3) {
+        bgCol = Math.floor(performance.now() / 120) % 2 === 0 ? '#ffccd5' : bgCol;
+      }
+      ctx.fillStyle = bgCol;
+      ctx.strokeStyle = patienceRatio < 0.3 ? '#e63946' : '#5c3317';
+      ctx.lineWidth = 2.5;
+
+      const bw = showDetails ? 98 : 54;
+      const bh = showDetails ? 46 : 36;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-6, bh / 2);
+      ctx.lineTo(0, bh / 2 + 8);
+      ctx.lineTo(6, bh / 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (showDetails) {
+        // 望遠鏡で覗いた時だけ、注文名と「あと何粒必要か」が判明！
+        ctx.fillStyle = '#2b1d14';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(o.type.name, 0, -8);
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillStyle = remain >= 2 ? '#d62828' : '#1d3557';
+        ctx.fillText(`あと ${remain} 粒！`, 0, 8);
+      } else {
+        // 肉眼では「？」のみ。すでに1粒入っている場合だけ豆の粒アイコンを小さく表示
+        ctx.fillStyle = '#4a2c1d';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillText('？', 0, -2);
+        if (o.hits > 0) {
+          ctx.fillStyle = '#e09f3e';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.fillText('●済', 0, 10);
+        }
+      }
+
+      // 忍耐ゲージ
+      ctx.fillStyle = '#ccc';
+      ctx.fillRect(-bw / 2 + 6, bh / 2 - 6, bw - 12, 3.5);
+      ctx.fillStyle = patienceRatio > 0.5 ? '#52b788' : (patienceRatio > 0.25 ? '#f4a261' : '#e63946');
+      ctx.fillRect(-bw / 2 + 6, bh / 2 - 6, (bw - 12) * patienceRatio, 3.5);
+
+      ctx.restore();
+    });
+
+    // 手前カウンター
+    const counterY = height * 0.78;
+    const counterGrad = ctx.createLinearGradient(0, counterY, 0, height);
+    counterGrad.addColorStop(0, '#5c3317');
+    counterGrad.addColorStop(0.15, '#3e210e');
+    counterGrad.addColorStop(1, '#1f1006');
+    ctx.fillStyle = counterGrad;
+    ctx.fillRect(0, counterY, width, height - counterY);
+
+    ctx.fillStyle = '#8c5327';
+    ctx.fillRect(0, counterY, width, 6);
+
+    drawPeanutBowl(width * 0.5, height * 0.89);
+
+    gameState.peanuts.forEach(p => {
+      const progress = p.t / p.duration;
+      const scale = 1.3 - progress * 0.75;
+      drawPeanutShell(p.x, p.y, scale, p.rotation, p.isTwin);
+    });
+
+    gameState.beans.forEach(b => {
+      ctx.fillStyle = '#f4a261';
+      ctx.strokeStyle = '#7f4f24';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, 6, 4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    gameState.particles.forEach(pt => {
+      ctx.globalAlpha = Math.max(0, pt.life * 1.5);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    gameState.floatingTexts.forEach(ft => {
+      ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+      ctx.font = `bold ${ft.size}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#1a0f0a';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPeanutBowl(cx, cy) {
+    ctx.fillStyle = '#d9cbb8';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 44, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = '#8a7968';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 次に飛ぶ落花生（通常殻 or 金色の双子殻）
+    drawPeanutShell(cx, cy - 12, 0.95, -0.2, gameState.nextIsTwin);
+
+    ctx.fillStyle = gameState.nextIsTwin ? '#ffd166' : '#f5ebd6';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(gameState.nextIsTwin ? '★ 次の殻：双子（2粒）' : '次の殻：通常（1粒）', cx, cy + 28);
+  }
+
+  function drawPeanutShell(x, y, scale, rotation, isTwin) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = isTwin ? '#ffd166' : '#dfb17b';
+    ctx.strokeStyle = isTwin ? '#b5651d' : '#6f4518';
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    ctx.arc(-8, 0, 10, 0, Math.PI * 2);
+    ctx.arc(8, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(111, 69, 24, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -3);
+    ctx.lineTo(12, 3);
+    ctx.moveTo(-12, 3);
+    ctx.lineTo(12, -3);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTelescopeOverlay() {
+    if (!gameState.isAiming) return;
+
+    const tx = gameState.lensX;
+    const ty = gameState.lensY;
+    const radius = 86;
+
+    // レンズ内：ズーム＆注文詳細表示
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(tx, ty, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    const zoom = 1.95;
+    ctx.translate(tx, ty);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-tx, -ty);
+
+    drawScene(true);
+    ctx.restore();
+
+    // 望遠鏡フレーム＆照準
+    ctx.save();
+    const vig = ctx.createRadialGradient(tx, ty, radius * 0.76, tx, ty, radius);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(15, 8, 4, 0.65)');
+    ctx.fillStyle = vig;
+    ctx.beginPath();
+    ctx.arc(tx, ty, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#d4a359';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(tx, ty, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#4a2c11';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(tx, ty, radius + 3, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tx - 24, ty);
+    ctx.lineTo(tx - 6, ty);
+    ctx.moveTo(tx + 6, ty);
+    ctx.lineTo(tx + 24, ty);
+    ctx.moveTo(tx, ty - 24);
+    ctx.lineTo(tx, ty - 6);
+    ctx.moveTo(tx, ty + 6);
+    ctx.lineTo(tx, ty + 24);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff4d4d';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(tx - 32, ty - 34, 22, 10, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawHUD() {
+    ctx.fillStyle = 'rgba(20, 11, 6, 0.85)';
+    ctx.fillRect(0, 0, width, 46);
+    ctx.strokeStyle = '#8c5327';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 46);
+    ctx.lineTo(width, 46);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffcf6e';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`売上: ${gameState.score.toLocaleString()}円`, 14, 29);
+
+    if (gameState.combo >= 2) {
+      ctx.fillStyle = '#72efdd';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${gameState.combo}連続!`, width * 0.56, 28);
+    }
+
+    const timeCol = gameState.timeLeft <= 10 ? '#ff595e' : '#f5ebd6';
+    ctx.fillStyle = timeCol;
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`閉店まで ${Math.ceil(gameState.timeLeft)}秒`, width - 14, 29);
+  }
+
+  function render() {
+    ctx.save();
+    if (gameState.shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * gameState.shakeIntensity * 2;
+      const dy = (Math.random() - 0.5) * gameState.shakeIntensity * 2;
+      ctx.translate(dx, dy);
+    }
+
+    drawScene(false);
+    drawTelescopeOverlay();
+    drawHUD();
+
+    ctx.restore();
+  }
+
+  function gameLoop(now) {
+    if (!gameState.running) return;
+    const dt = Math.min(0.05, (now - gameState.lastTime) / 1000);
+    gameState.lastTime = now;
+
+    update(dt);
+    render();
+
+    if (gameState.running) {
+      requestAnimationFrame(gameLoop);
+    }
+  }
+
+  drawScene(false);
+})();
+</script>
+</body>
+</html>
