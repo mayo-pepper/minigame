@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3拍子の磁力アクアリウム</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    background: #050b14;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    height: 100dvh;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100%;
+    background: radial-gradient(circle at 50% 40%, #0d2b45 0%, #040d1a 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0, 180, 255, 0.2);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .score-box {
+    background: rgba(0, 15, 30, 0.65);
+    border: 1px solid rgba(100, 200, 255, 0.3);
+    border-radius: 12px;
+    padding: 8px 14px;
+    backdrop-filter: blur(4px);
+  }
+  .score-label {
+    font-size: 11px;
+    color: #7cc4fa;
+    letter-spacing: 1px;
+  }
+  .score-val {
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .life-box {
+    display: flex;
+    gap: 6px;
+    background: rgba(0, 15, 30, 0.65);
+    border: 1px solid rgba(100, 200, 255, 0.3);
+    border-radius: 12px;
+    padding: 8px 12px;
+  }
+  .heart {
+    font-size: 20px;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .heart.lost {
+    opacity: 0.2;
+    transform: scale(0.8);
+  }
+  .rhythm-bar {
+    align-self: center;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    background: rgba(0, 10, 20, 0.7);
+    padding: 8px 20px;
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    margin-bottom: 10px;
+  }
+  .beat-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transition: transform 0.08s, background 0.08s;
+  }
+  .beat-dot.beat-1 {
+    width: 20px;
+    height: 20px;
+    border: 2px solid #ff5e7e;
+  }
+  .beat-dot.active {
+    background: #ffffff;
+    transform: scale(1.3);
+    box-shadow: 0 0 12px #fff;
+  }
+  .beat-dot.beat-1.active {
+    background: #ff3b6b;
+    box-shadow: 0 0 18px #ff3b6b;
+  }
+  #overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(4, 12, 24, 0.85);
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  #overlay.hidden {
+    display: none;
+  }
+  h1 {
+    font-size: 26px;
+    line-height: 1.3;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, #ff6b8b, #ffd166, #4ecdc4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #90caf9;
+    margin-bottom: 24px;
+    letter-spacing: 1px;
+  }
+  .rules {
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 24px;
+    font-size: 13px;
+    line-height: 1.7;
+    text-align: left;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    width: 100%;
+  }
+  .rules b.n-pole { color: #ff5e7e; }
+  .rules b.s-pole { color: #4ecdc4; }
+  .rules b.beat { color: #ffd166; }
+  button {
+    background: linear-gradient(135deg, #ff4b7d 0%, #ff758c 100%);
+    color: white;
+    border: none;
+    padding: 16px 40px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 40px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(255, 75, 125, 0.4);
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: scale(0.95);
+  }
+  .final-score {
+    font-size: 42px;
+    font-weight: 900;
+    color: #ffd166;
+    margin: 12px 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="ui-layer">
+    <div class="header">
+      <div class="score-box">
+        <div class="score-label">SCORE</div>
+        <div class="score-val" id="score-display">0</div>
+      </div>
+      <div class="life-box" id="life-display">
+        <span class="heart">💎</span>
+        <span class="heart">💎</span>
+        <span class="heart">💎</span>
+      </div>
+    </div>
+
+    <div class="rhythm-bar">
+      <div class="beat-dot beat-1" id="dot-0"></div>
+      <div class="beat-dot" id="dot-1"></div>
+      <div class="beat-dot" id="dot-2"></div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1>3拍子の磁力アクアリウム</h1>
+    <div class="subtitle">WALTZ OF MAGNET FISH</div>
+    <div class="rules">
+      🎵 <b>ワルツ（ズン・チャッ・チャ）</b>の<b class="beat">「1拍目（ズン）」</b>に合わせて画面をタップ！<br>
+      🧲 あなたは<b class="n-pole">N極（赤）</b>の磁石。磁力波で魚を操ろう。<br>
+      🐟 <b class="s-pole">S極（青）の熱帯魚</b>は引き寄せてキャッチ！<br>
+      💥 <b class="n-pole">N極（赤）の熱帯魚</b>は反発！壁にぶつけると水槽にヒビが入るぞ！<br>
+      ✨ 1小節ごとに魚がターンして<b>極性（色）が反転</b>することがあるので要注意！
+    </div>
+    <button id="start-btn">ワルツを奏でる</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const scoreDisplay = document.getElementById('score-display');
+  const lifeDisplay = document.getElementById('life-display');
+  const dots = [
+    document.getElementById('dot-0'),
+    document.getElementById('dot-1'),
+    document.getElementById('dot-2')
+  ];
+
+  // 画面リサイズ
+  let width, height, cx, cy;
+  function resize() {
+    width = container.clientWidth;
+    height = container.clientHeight;
+    canvas.width = width * window.devicePixelRatio;
+    canvas.height = height * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    cx = width / 2;
+    cy = height / 2;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Web Audio API サウンドエンジン
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  // ワルツのBGM音（1拍目: ベース+和音、2・3拍目: 軽やかな和音）
+  const chords = [
+    [261.63, 329.63, 392.00], // C
+    [293.66, 349.23, 440.00], // Dm
+    [392.00, 493.88, 587.33], // G
+    [261.63, 329.63, 392.00]  // C
+  ];
+  let measureCount = 0;
+
+  function playWaltzBeat(beatIndex, isFever) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const chord = chords[measureCount % chords.length];
+
+    if (beatIndex === 0) {
+      // 1拍目：低音ベース（ズン）
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(chord[0] / 2, now);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+
+      // メロディ音（フィーバー時はオクターブ上）
+      const melOsc = audioCtx.createOscillator();
+      const melGain = audioCtx.createGain();
+      melOsc.type = 'sine';
+      const note = chord[measureCount % 3] * (isFever ? 2 : 1);
+      melOsc.frequency.setValueAtTime(note, now);
+      melGain.gain.setValueAtTime(0.12, now);
+      melGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      melOsc.connect(melGain);
+      melGain.connect(audioCtx.destination);
+      melOsc.start(now);
+      melOsc.stop(now + 0.41);
+    } else {
+      // 2・3拍目：軽やかな伴奏（チャッ・チャ）
+      chord.forEach((freq) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * (isFever ? 1.5 : 1), now);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      });
+    }
+  }
+
+  function playSfx(type) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    if (type === 'pulse') {
+      // 磁力波発動音
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(580, now + 0.18);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    } else if (type === 'catch') {
+      // S極キャッチ音（キラキラ音）
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(783.99, now + 0.06);
+      osc.frequency.setValueAtTime(1046.50, now + 0.12);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    } else if (type === 'repel') {
+      // N極反発音
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.15);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    } else if (type === 'miss') {
+      // リズム外れ・壁激突ダメージ音
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.linearRampToValueAtTime(55, now + 0.3);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    } else if (type === 'flip') {
+      // 極性反転音
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    }
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  }
+
+  // ゲーム状態変数
+  let isPlaying = false;
+  let score = 0;
+  let combo = 0;
+  let lives = 3;
+  let bpm = 126; // ワルツのテンポ
+  let beatDuration = 60 / bpm;
+  let lastTime = 0;
+  let beatTimer = 0;
+  let currentBeat = 0; // 0, 1, 2
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+
+  let fishes = [];
+  let particles = [];
+  let waves = [];
+  let floatingTexts = [];
+  let bubbles = [];
+
+  // 背景の気泡初期化
+  for (let i = 0; i < 25; i++) {
+    bubbles.push({
+      x: Math.random() * 480,
+      y: Math.random() * 900,
+      r: 1.5 + Math.random() * 3.5,
+      speed: 15 + Math.random() * 25
+    });
+  }
+
+  class Fish {
+    constructor() {
+      // 画面外周から出現
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.max(width, height) * 0.65;
+      this.x = cx + Math.cos(angle) * dist;
+      this.y = cy + Math.sin(angle) * dist;
+      
+      // 'S' (青・引き寄せ対象) か 'N' (赤・反発危険)
+      this.pole = Math.random() < 0.6 ? 'S' : 'N';
+      this.willFlip = Math.random() < 0.45; // 1小節ごとに極性反転する個体か
+      this.radius = 16;
+      
+      // 中心の周りをワルツのように旋回する軌道パラメータ
+      const targetAngle = angle + Math.PI + (Math.random() - 0.5) * 0.8;
+      const baseSpeed = 45 + Math.random() * 35 + Math.min(score * 0.15, 50);
+      this.vx = Math.cos(targetAngle) * baseSpeed;
+      this.vy = Math.sin(targetAngle) * baseSpeed;
+      
+      this.swimPhase = Math.random() * Math.PI * 2;
+      this.flipAnim = 0;
+      this.repelledTimer = 0; // 反発吹き飛び状態タイマー
+    }
+
+    flip() {
+      if (!this.willFlip || this.repelledTimer > 0) return;
+      this.pole = this.pole === 'S' ? 'N' : 'S';
+      this.flipAnim = 1.0;
+      playSfx('flip');
+    }
+
+    update(dt) {
+      this.swimPhase += dt * 10;
+      if (this.flipAnim > 0) this.flipAnim = Math.max(0, this.flipAnim - dt * 3);
+
+      if (this.repelledTimer > 0) {
+        this.repelledTimer -= dt;
+        // 反発中は減速しながら直進
+        this.vx *= 0.96;
+        this.vy *= 0.96;
+      } else {
+        // 中心に向かって緩やかに螺旋（ワルツ軌道）を描く
+        const dx = cx - this.x;
+        const dy = cy - this.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        
+        // 向心力 + 接線力（旋回）
+        const pull = 18;
+        const swirl = 28;
+        this.vx += ((dx / dist) * pull - (dy / dist) * swirl) * dt;
+        this.vy += ((dy / dist) * pull + (dx / dist) * swirl) * dt;
+
+        // 速度制限
+        const speed = Math.hypot(this.vx, this.vy);
+        const maxSpeed = 115;
+        if (speed > maxSpeed) {
+          this.vx = (this.vx / speed) * maxSpeed;
+          this.vy = (this.vy / speed) * maxSpeed;
+        }
+      }
+
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      // 画面端（水槽のガラス壁）との衝突判定
+      const margin = 14;
+      if (this.x < margin || this.x > width - margin || this.y < margin || this.y > height - margin) {
+        if (this.repelledTimer > 0 && this.pole === 'N') {
+          // N極魚を弾き飛ばして壁にぶつけるとダメージ！
+          triggerDamage(this.x, this.y, '壁激突！');
+          return false; // 消滅
+        } else {
+          // 通常遊泳時は壁で優しくターン
+          if (this.x < margin) { this.x = margin; this.vx = Math.abs(this.vx); }
+          if (this.x > width - margin) { this.x = width - margin; this.vx = -Math.abs(this.vx); }
+          if (this.y < margin) { this.y = margin; this.vy = Math.abs(this.vy); }
+          if (this.y > height - margin) { this.y = height - margin; this.vy = -Math.abs(this.vy); }
+        }
+      }
+      return true;
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const angle = Math.atan2(this.vy, this.vx);
+      ctx.rotate(angle);
+
+      // 反転時の回転演出
+      const scaleY = this.flipAnim > 0 ? Math.cos(this.flipAnim * Math.PI) : 1;
+      ctx.scale(1, scaleY);
+
+      const isS = this.pole === 'S';
+      const mainColor = isS ? '#00e5ff' : '#ff3b6b';
+      const subColor = isS ? '#0077b6' : '#9b002c';
+
+      // 発光エフェクト
+      ctx.shadowColor = mainColor;
+      ctx.shadowBlur = 12;
+
+      // 尾びれ（ワルツに合わせて揺れる）
+      const tailWag = Math.sin(this.swimPhase) * 6;
+      ctx.fillStyle = subColor;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-24, -9 + tailWag);
+      ctx.lineTo(-20, 0);
+      ctx.lineTo(-24, 9 + tailWag);
+      ctx.closePath();
+      ctx.fill();
+
+      // 熱帯魚の体（ひし形に近い優雅なフォルム）
+      ctx.fillStyle = mainColor;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.quadraticCurveTo(2, -13, -14, 0);
+      ctx.quadraticCurveTo(2, 13, 16, 0);
+      ctx.fill();
+
+      // 縞模様（熱帯魚らしさ）
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fillRect(-2, -7, 3, 14);
+      ctx.fillRect(-8, -5, 2.5, 10);
+
+      // 極性文字（S / N）をわかりやすく表示
+      ctx.rotate(-angle);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.pole, 0, 0);
+
+      // 反転予告マーク（反転する魚には小さなリング）
+      if (this.willFlip) {
+        ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function addParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 140;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 1.0,
+        color,
+        size: 2 + Math.random() * 4
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    floatingTexts.push({
+      x, y, text, color, life: 1.0
+    });
+  }
+
+  function triggerShake(intensity = 8, duration = 0.25) {
+    shakeIntensity = intensity;
+    shakeTime = duration;
+  }
+
+  function triggerDamage(x, y, reason) {
+    lives--;
+    combo = 0;
+    playSfx('miss');
+    triggerShake(12, 0.35);
+    addParticles(x, y, '#ff3b6b', 20);
+    addFloatingText(x, y - 20, reason, '#ff5e7e');
+    updateUI();
+
+    if (lives <= 0) {
+      gameOver();
+    }
+  }
+
+  function updateUI() {
+    scoreDisplay.textContent = score;
+    const hearts = lifeDisplay.querySelectorAll('.heart');
+    hearts.forEach((h, idx) => {
+      if (idx < lives) h.classList.remove('lost');
+      else h.classList.add('lost');
+    });
+  }
+
+  // プレイヤーのタップ入力（ワルツの1拍目を狙う）
+  function handleTap(e) {
+    if (!isPlaying) return;
+    if (e.target.tagName === 'BUTTON') return;
+
+    // 現在の小節内での進行度（0.0 〜 3.0）
+    // 0.0付近 または 3.0付近 が「1拍目（ズン）」のジャストタイミング
+    const measurePos = currentBeat + (beatTimer / beatDuration);
+    const distFromBeat1 = Math.min(measurePos, 3.0 - measurePos);
+
+    // 許容タイミング判定（±0.38拍以内なら1拍目成功）
+    if (distFromBeat1 <= 0.38) {
+      activateMagnetPulse(distFromBeat1 <= 0.16);
+    } else {
+      // 2・3拍目でタップしてしまうとリズム崩れペナルティ
+      combo = 0;
+      playSfx('miss');
+      triggerShake(6, 0.18);
+      addFloatingText(cx, cy - 55, 'リズム外れ！(2・3拍目)', '#ffd166');
+    }
+  }
+
+  container.addEventListener('pointerdown', handleTap);
+
+  // 磁力パルス発動（N極コアから磁力を放つ）
+  function activateMagnetPulse(isPerfect) {
+    playSfx('pulse');
+    waves.push({
+      radius: 25,
+      maxRadius: Math.min(width, height) * 0.46,
+      alpha: 1.0,
+      isPerfect
+    });
+
+    const effectRadius = Math.min(width, height) * 0.46;
+    let caughtCount = 0;
+
+    for (let i = fishes.length - 1; i >= 0; i--) {
+      const f = fishes[i];
+      const dx = f.x - cx;
+      const dy = f.y - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= effectRadius) {
+        if (f.pole === 'S') {
+          // S極（異極）：引き寄せて捕獲！
+          caughtCount++;
+          combo++;
+          const bonus = isPerfect ? 150 : 100;
+          const comboBonus = Math.min(combo * 20, 300);
+          const pts = bonus + comboBonus;
+          score += pts;
+
+          playSfx('catch');
+          addParticles(f.x, f.y, '#00e5ff', 15);
+          addFloatingText(f.x, f.y, `+${pts}${isPerfect ? ' PERFECT!' : ''}`, '#00e5ff');
+          fishes.splice(i, 1);
+        } else {
+          // N極（同極）：反発して勢いよく弾き飛ぶ！
+          const angle = Math.atan2(dy, dx);
+          const repelSpeed = 360;
+          f.vx = Math.cos(angle) * repelSpeed;
+          f.vy = Math.sin(angle) * repelSpeed;
+          f.repelledTimer = 1.2;
+          playSfx('repel');
+          addParticles(f.x, f.y, '#ff3b6b', 8);
+          addFloatingText(f.x, f.y, '反発!!', '#ff758c');
+        }
+      }
+    }
+
+    if (caughtCount > 0) {
+      triggerShake(4, 0.12);
+      // フィーバー（10コンボ以上）で少しずつテンポアップ
+      if (combo >= 10 && bpm < 156) {
+        bpm += 1;
+        beatDuration = 60 / bpm;
+      }
+    }
+    updateUI();
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0;
+    combo = 0;
+    lives = 3;
+    bpm = 126;
+    beatDuration = 60 / bpm;
+    beatTimer = 0;
+    currentBeat = 0;
+    measureCount = 0;
+    fishes = [];
+    particles = [];
+    waves = [];
+    floatingTexts = [];
+
+    // 初期魚を配置
+    for (let i = 0; i < 5; i++) {
+      fishes.push(new Fish());
+    }
+
+    updateUI();
+    overlay.classList.add('hidden');
+    isPlaying = true;
+    lastTime = performance.now();
+
+    // 最初の1拍目を鳴らす
+    updateBeatVisuals(0);
+    playWaltzBeat(0, false);
+    requestAnimationFrame(loop);
+  }
+
+  function gameOver() {
+    isPlaying = false;
+    overlay.innerHTML = `
+      <h1>演奏終了</h1>
+      <div class="subtitle">WALTZ FINISHED</div>
+      <div class="final-score">${score}</div>
+      <div class="rules" style="text-align:center;">
+        最大コンボや磁力さばきはいかがでしたか？<br>
+        1拍目（ズン）のタイミングでS極の魚を一気に引き寄せよう！
+      </div>
+      <button id="retry-btn">もう一度踊る</button>
+    `;
+    overlay.classList.remove('hidden');
+    document.getElementById('retry-btn').addEventListener('click', startGame);
+  }
+
+  startBtn.addEventListener('click', startGame);
+
+  function updateBeatVisuals(beat) {
+    dots.forEach((d, idx) => {
+      if (idx === beat) d.classList.add('active');
+      else d.classList.remove('active');
+    });
+  }
+
+  function loop(now) {
+    if (!isPlaying) return;
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
+
+    // 3拍子ワルツの進行管理
+    beatTimer += dt;
+    if (beatTimer >= beatDuration) {
+      beatTimer -= beatDuration;
+      currentBeat = (currentBeat + 1) % 3;
+      updateBeatVisuals(currentBeat);
+
+      const isFever = combo >= 8;
+      playWaltzBeat(currentBeat, isFever);
+
+      // 1小節の始まり（1拍目）ごとのイベント
+      if (currentBeat === 0) {
+        measureCount++;
+        // 魚の極性反転ターン
+        fishes.forEach(f => f.flip());
+
+        // 魚の補充（画面内の魚が一定数以下なら追加）
+        const targetFishCount = Math.min(5 + Math.floor(score / 800), 11);
+        while (fishes.length < targetFishCount) {
+          fishes.push(new Fish());
+        }
+      }
+    }
+
+    // 画面揺れ更新
+    if (shakeTime > 0) {
+      shakeTime = Math.max(0, shakeTime - dt);
+    }
+
+    // 描画開始
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeIntensity;
+      const sy = (Math.random() - 0.5) * shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
+    // 背景クリア（フィーバー時は少し華やかな色合いに）
+    const isFever = combo >= 8;
+    const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, Math.max(width, height) * 0.7);
+    if (isFever) {
+      grad.addColorStop(0, '#1b3b6f');
+      grad.addColorStop(1, '#071326');
+    } else {
+      grad.addColorStop(0, '#0d2b45');
+      grad.addColorStop(1, '#040d1a');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 気泡の更新と描画
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    bubbles.forEach(b => {
+      b.y -= b.speed * dt;
+      if (b.y < -10) {
+        b.y = height + 10;
+        b.x = Math.random() * width;
+      }
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 磁力有効範囲のガイド円（うっすら表示）
+    const effectRadius = Math.min(width, height) * 0.46;
+    ctx.strokeStyle = 'rgba(100, 200, 255, 0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, effectRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ワルツのタイミングリング（3拍かけて中央の磁石へ収束するリング）
+    const measureProgress = (currentBeat + beatTimer / beatDuration) / 3.0; // 0.0 -> 1.0
+    const ringRadius = 28 + (1.0 - measureProgress) * 110;
+    ctx.strokeStyle = currentBeat === 2 && beatTimer > beatDuration * 0.5
+      ? 'rgba(255, 209, 102, 0.85)'
+      : 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 磁力波エフェクトの更新と描画
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      w.radius += dt * 520;
+      w.alpha -= dt * 2.2;
+      if (w.alpha <= 0) {
+        waves.splice(i, 1);
+        continue;
+      }
+      ctx.strokeStyle = w.isPerfect
+        ? `rgba(255, 209, 102, ${w.alpha})`
+        : `rgba(255, 94, 126, ${w.alpha})`;
+      ctx.lineWidth = w.isPerfect ? 6 : 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, w.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 中央の磁石コア（N極：赤）
+    const pulseScale = currentBeat === 0 ? 1.15 - (beatTimer / beatDuration) * 0.15 : 1.0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pulseScale, pulseScale);
+
+    // コアの外光
+    ctx.shadowColor = '#ff3b6b';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = '#ff3b6b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 内側のリング
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // N極表記
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', 0, 1);
+    ctx.restore();
+
+    // コンボ表示（中央コアの下）
+    if (combo >= 2) {
+      ctx.fillStyle = isFever ? '#ffd166' : 'rgba(255, 255, 255, 0.8)';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${combo} COMBO${isFever ? ' ✨FEVER!' : ''}`, cx, cy + 44);
+    }
+
+    // 熱帯魚の更新と描画
+    for (let i = fishes.length - 1; i >= 0; i--) {
+      const alive = fishes[i].update(dt);
+      if (!alive) {
+        fishes.splice(i, 1);
+      } else {
+        fishes[i].draw(ctx);
+      }
+    }
+
+    // パーティクル更新と描画
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt * 2.2;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+
+    // フローティングテキスト更新と描画
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 35 * dt;
+      ft.life -= dt * 1.4;
+      if (ft.life <= 0) {
+        floatingTexts.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = ft.life;
+      ctx.fillStyle = ft.color;
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1.0;
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
