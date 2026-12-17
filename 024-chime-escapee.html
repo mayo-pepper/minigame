@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>理不尽看守と風鈴脱獄犯</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  body, html {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #11131a; color: #f0f0f5;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    overflow: hidden; display: flex; justify-content: center; align-items: center;
+  }
+  #game-container {
+    position: relative; width: 100%; max-width: 450px; height: 100%;
+    background: linear-gradient(180deg, #1b2234 0%, #0d1017 100%);
+    overflow: hidden; box-shadow: 0 0 30px rgba(0,0,0,0.8);
+    display: flex; flex-direction: column;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  
+  /* UI Overlay */
+  .hud {
+    position: absolute; top: 0; left: 0; width: 100%; padding: 12px;
+    pointer-events: none; z-index: 10;
+  }
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: bold; font-size: 14px; margin-bottom: 8px;
+  }
+  .gauge-box {
+    background: rgba(0,0,0,0.6); border: 2px solid #555; border-radius: 8px;
+    padding: 4px 8px; width: 48%;
+  }
+  .gauge-label { font-size: 11px; color: #aaa; display: flex; justify-content: space-between; }
+  .gauge-bg { width: 100%; height: 10px; background: #222; border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  .gauge-fill { height: 100%; width: 0%; transition: width 0.1s; }
+  #dist-fill { background: linear-gradient(90deg, #00c6ff, #0072ff); }
+  #anger-fill { background: linear-gradient(90deg, #ff9900, #ff0033); }
+
+  /* 理不尽ルールバナー */
+  #rule-banner {
+    background: rgba(200, 20, 40, 0.92);
+    border: 2px solid #ffcc00;
+    border-radius: 10px;
+    padding: 8px 12px;
+    text-align: center;
+    box-shadow: 0 4px 15px rgba(255, 0, 50, 0.5);
+    transform: scale(1);
+    transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  #rule-banner.pop { transform: scale(1.08); }
+  .rule-tag {
+    display: inline-block; background: #ffcc00; color: #900;
+    font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px;
+    margin-bottom: 2px;
+  }
+  #rule-text {
+    font-size: 16px; font-weight: 900; color: #fff; text-shadow: 1px 1px 2px #000;
+    line-height: 1.3;
+  }
+  #rule-timer-bar {
+    width: 100%; height: 4px; background: rgba(0,0,0,0.4); margin-top: 5px; border-radius: 2px; overflow: hidden;
+  }
+  #rule-timer-fill { height: 100%; width: 100%; background: #ffcc00; }
+
+  /* コントロールエリア */
+  .controls {
+    position: absolute; bottom: 18px; left: 0; width: 100%;
+    padding: 0 16px; display: flex; gap: 12px; z-index: 10;
+  }
+  .btn {
+    flex: 1; height: 76px; border-radius: 16px; border: none;
+    font-size: 16px; font-weight: 900; color: #fff;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.5); cursor: pointer;
+    transition: transform 0.05s, box-shadow 0.05s;
+  }
+  .btn:active, .btn.active {
+    transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,0.5);
+  }
+  #btn-walk { background: linear-gradient(180deg, #2b8a3e, #1b5e20); border: 2px solid #69db7c; }
+  #btn-pinch { background: linear-gradient(180deg, #1971c2, #0b4a8c); border: 2px solid #74c0fc; }
+  .btn span { font-size: 11px; font-weight: normal; opacity: 0.9; margin-top: 3px; }
+
+  /* スタート・リザルト画面 */
+  #overlay {
+    position: absolute; inset: 0; background: rgba(10, 12, 18, 0.9);
+    z-index: 20; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 24px; text-align: center;
+  }
+  #overlay h1 {
+    font-size: 28px; margin: 0 0 10px; color: #ffcc00;
+    text-shadow: 0 3px 10px rgba(255, 204, 0, 0.4); line-height: 1.2;
+  }
+  .subtitle { font-size: 13px; color: #ccc; margin-bottom: 20px; line-height: 1.6; }
+  .how-to {
+    background: rgba(255,255,255,0.08); border-radius: 12px; padding: 14px;
+    font-size: 13px; text-align: left; margin-bottom: 24px; width: 100%; line-height: 1.6;
+  }
+  .how-to b { color: #74c0fc; }
+  .how-to .warn { color: #ff6b6b; font-weight: bold; }
+  #start-btn {
+    background: linear-gradient(180deg, #ff922b, #e8590c);
+    border: 2px solid #ffd8a8; color: #fff; font-size: 20px; font-weight: 900;
+    padding: 16px 40px; border-radius: 30px; box-shadow: 0 6px 20px rgba(232, 89, 12, 0.5);
+    cursor: pointer;
+  }
+  #start-btn:active { transform: scale(0.96); }
+  #result-reason {
+    font-size: 18px; font-weight: bold; color: #ff6b6b;
+    background: rgba(255,0,0,0.15); border: 1px solid #ff6b6b;
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; width: 100%;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="hud">
+    <div class="top-bar">
+      <div class="gauge-box">
+        <div class="gauge-label"><span>脱獄進行度</span><span id="dist-text">0%</span></div>
+        <div class="gauge-bg"><div class="gauge-fill" id="dist-fill"></div></div>
+      </div>
+      <div class="gauge-box">
+        <div class="gauge-label"><span>看守の理不尽度</span><span id="anger-text">0%</span></div>
+        <div class="gauge-bg"><div class="gauge-fill" id="anger-fill"></div></div>
+      </div>
+    </div>
+
+    <div id="rule-banner">
+      <div class="rule-tag">⚠️ 看守の理不尽法典</div>
+      <div id="rule-text">準備中...</div>
+      <div id="rule-timer-bar"><div id="rule-timer-fill"></div></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="btn-walk">👣 忍び足<span>長押しで前進</span></button>
+    <button class="btn" id="btn-pinch">🎐 風鈴をつまむ<span>長押しで揺れ止め</span></button>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlay-title">理不尽看守と<br>風鈴脱獄犯</h1>
+    <div id="result-reason" class="hidden"></div>
+    <p class="subtitle" id="overlay-desc">
+      廊下に吊るされた無数の<b>「風鈴」</b>を鳴らさず、<br>
+      理不尽すぎる看守の目を盗んで脱獄せよ！
+    </p>
+    <div class="how-to" id="how-to-box">
+      ・<b>👣 忍び足</b>：長押しで前進（風を起こし風鈴が揺れる）<br>
+      ・<b>🎐 風鈴をつまむ</b>：押している間、風鈴の音を強制ミュート<br>
+      ・<span class="warn">⚠️ 理不尽法典</span>：看守が数秒ごとに<b>「理不尽なルール」</b>を宣言！違反すると即ブチギレます。
+    </div>
+    <button id="start-btn">脱獄開始（音が出ます）</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+
+  // UI Elements
+  const distFill = document.getElementById('dist-fill');
+  const distText = document.getElementById('dist-text');
+  const angerFill = document.getElementById('anger-fill');
+  const angerText = document.getElementById('anger-text');
+  const ruleBanner = document.getElementById('rule-banner');
+  const ruleText = document.getElementById('rule-text');
+  const ruleTimerFill = document.getElementById('rule-timer-fill');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayDesc = document.getElementById('overlay-desc');
+  const resultReason = document.getElementById('result-reason');
+  const howToBox = document.getElementById('how-to-box');
+  const startBtn = document.getElementById('start-btn');
+  const btnWalk = document.getElementById('btn-walk');
+  const btnPinch = document.getElementById('btn-pinch');
+
+  // Audio System (Web Audio API)
+  let audioCtx = null;
+  let bgmTimer = null;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playFuurinSound(pitchOffset = 0) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const freqs = [2450 + pitchOffset, 3890 + pitchOffset, 5120 + pitchOffset];
+    freqs.forEach((f, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.98, now + 0.8);
+      gain.gain.setValueAtTime(0.06 / (i + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.9);
+    });
+  }
+
+  function playStepSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.08);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  function playPinchSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, now);
+    osc.frequency.exponentialRampToValueAtTime(300, now + 0.06);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  function playRuleChangeSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.setValueAtTime(240, now + 0.08);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.linearRampToValueAtTime(0, now + 0.25);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  function playAlarmSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 520 : 380, now + i * 0.12);
+      gain.gain.setValueAtTime(0.12, now + i * 0.12);
+      gain.gain.linearRampToValueAtTime(0, now + (i + 1) * 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.12);
+      osc.stop(now + (i + 1) * 0.12);
+    }
+  }
+
+  function playWinSound() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((f, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + i * 0.12);
+      gain.gain.setValueAtTime(0.12, now + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.4);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.12);
+      osc.stop(now + i * 0.12 + 0.4);
+    });
+  }
+
+  function startBGM() {
+    stopBGM();
+    let step = 0;
+    const bassNotes = [110, 110, 130.8, 98, 110, 110, 146.8, 130.8];
+    bgmTimer = setInterval(() => {
+      if (state.status !== 'playing' || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      const tempoBoost = 1 + (state.anger / 200);
+      osc.frequency.setValueAtTime(bassNotes[step % bassNotes.length] * tempoBoost, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+      step++;
+    }, 280);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // Resize Canvas
+  function resize() {
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Game State
+  const GOAL_DISTANCE = 1000;
+  let state = {
+    status: 'title', // title, playing, gameover, win
+    distance: 0,
+    anger: 0,
+    isWalking: false,
+    isPinching: false,
+    shakeTime: 0,
+    shakeIntensity: 0,
+    windGust: 0,
+    windTimer: 180,
+    stepTimer: 0,
+    fuurins: [],
+    particles: [],
+    popups: [],
+    currentRule: null,
+    ruleTimer: 0,
+    ruleMaxTime: 240,
+    guardLook: false,
+    guardTimer: 120,
+    lastViolationReason: ''
+  };
+
+  // 理不尽ルール定義
+  const RULES = [
+    {
+      id: 'no_move',
+      text: '「動くな！呼吸するな！止まれ！」',
+      reason: '理不尽罪：看守が「止まれ」と言ったのに動いた！',
+      check: (s) => s.isWalking ? 1.8 : 0
+    },
+    {
+      id: 'must_move',
+      text: '「止まるな！サボるな！歩け！」',
+      reason: '理不尽罪：看守が「歩け」と言ったのに立ち止まった！',
+      check: (s) => !s.isWalking ? 1.5 : 0
+    },
+    {
+      id: 'no_pinch',
+      text: '「風鈴に触るな！指紋がつく！」',
+      reason: '理不尽罪：風鈴の短冊に触れて看守の逆鱗に触れた！',
+      check: (s) => s.isPinching ? 2.2 : 0
+    },
+    {
+      id: 'must_pinch',
+      text: '「風鈴を握りしめろ！礼儀だ！」',
+      reason: '理不尽罪：風鈴をつままない無礼を働いた！',
+      check: (s) => !s.isPinching ? 1.6 : 0
+    },
+    {
+      id: 'no_both',
+      text: '「歩きながらつまむな！器用すぎる！」',
+      reason: '理不尽罪：器用すぎる動きで看守を嫉妬させた！',
+      check: (s) => (s.isWalking && s.isPinching) ? 2.8 : 0
+    },
+    {
+      id: 'exist_penalty',
+      text: '「今、目が合った気がした！怒るぞ！」',
+      reason: '理不尽罪：目が合った（と看守が勝手に思い込んだ）！',
+      check: (s) => s.isWalking ? 1.4 : 0.35 // じっとしててもジワジワ上がる理不尽
+    },
+    {
+      id: 'wind_harmony',
+      text: '「風が吹いたら風鈴をつまめ！風流だ！」',
+      reason: '理不尽罪：風流を解さず風鈴を放置した！',
+      check: (s) => (Math.abs(s.windGust) > 0.3 && !s.isPinching) ? 2.0 : 0
+    }
+  ];
+
+  function pickNextRule() {
+    let candidates = RULES.filter(r => !state.currentRule || r.id !== state.currentRule.id);
+    // 序盤は少しマイルドに
+    if (state.distance < 200) {
+      candidates = candidates.filter(r => r.id !== 'exist_penalty');
+    }
+    const next = candidates[Math.floor(Math.random() * candidates.length)];
+    state.currentRule = next;
+    state.ruleMaxTime = Math.max(150, 250 - Math.floor(state.distance / 10));
+    state.ruleTimer = state.ruleMaxTime;
+
+    ruleText.textContent = next.text;
+    ruleBanner.classList.remove('pop');
+    void ruleBanner.offsetWidth;
+    ruleBanner.classList.add('pop');
+    playRuleChangeSound();
+    addPopup(canvas.width / 2, 165, 'ルール変更！', '#ffcc00');
+  }
+
+  function initFuurins() {
+    state.fuurins = [];
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      state.fuurins.push({
+        x: (canvas.width / (count + 1)) * (i + 1),
+        y: 195 + (i % 2) * 22,
+        angle: (Math.random() - 0.5) * 0.2,
+        vel: 0,
+        ringCooldown: 0,
+        color: ['#4dabf7', '#ff8787', '#69db7c', '#ffd43b'][i % 4]
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color = '#fff') {
+    state.popups.push({ x, y, text, color, life: 45 });
+  }
+
+  function addParticles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1 + Math.random() * 3;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 25 + Math.random() * 15,
+        color
+      });
+    }
+  }
+
+  function triggerShake(intensity = 8, duration = 12) {
+    state.shakeIntensity = intensity;
+    state.shakeTime = duration;
+  }
+
+  function startGame() {
+    initAudio();
+    resize();
+    state.status = 'playing';
+    state.distance = 0;
+    state.anger = 0;
+    state.isWalking = false;
+    state.isPinching = false;
+    state.windGust = 0;
+    state.windTimer = 140;
+    state.particles = [];
+    state.popups = [];
+    state.lastViolationReason = '風鈴の音がうるさすぎて看守がブチギレた！';
+    initFuurins();
+    pickNextRule();
+    overlay.classList.add('hidden');
+    startBGM();
+  }
+
+  function endGame(isWin) {
+    state.status = isWin ? 'win' : 'gameover';
+    state.isWalking = false;
+    state.isPinching = false;
+    btnWalk.classList.remove('active');
+    btnPinch.classList.remove('active');
+    stopBGM();
+
+    overlay.classList.remove('hidden');
+    howToBox.classList.add('hidden');
+
+    if (isWin) {
+      playWinSound();
+      overlayTitle.textContent = '🎉 脱獄成功！！ 🎉';
+      overlayTitle.style.color = '#69db7c';
+      resultReason.classList.add('hidden');
+      overlayDesc.innerHTML = `理不尽な看守と風鈴のトラップをくぐり抜け、<br>見事自由の身になった！<br><b>最終理不尽度：${Math.floor(state.anger)}%</b>`;
+      startBtn.textContent = 'もう一度脱獄する';
+    } else {
+      playAlarmSound();
+      triggerShake(15, 25);
+      overlayTitle.textContent = '🚨 懲罰房行き！ 🚨';
+      overlayTitle.style.color = '#ff6b6b';
+      resultReason.classList.remove('hidden');
+      resultReason.textContent = state.lastViolationReason;
+      overlayDesc.innerHTML = `脱獄進行度：<b>${Math.floor((state.distance / GOAL_DISTANCE) * 100)}%</b> で御用となった…`;
+      startBtn.textContent = 'リベンジする';
+    }
+  }
+
+  // Controls
+  function bindHoldButton(btn, prop) {
+    const start = (e) => {
+      e.preventDefault();
+      if (state.status !== 'playing') return;
+      state[prop] = true;
+      btn.classList.add('active');
+      if (prop === 'isPinching') {
+        playPinchSound();
+      }
+    };
+    const end = (e) => {
+      e.preventDefault();
+      state[prop] = false;
+      btn.classList.remove('active');
+    };
+    btn.addEventListener('touchstart', start, { passive: false });
+    btn.addEventListener('touchend', end, { passive: false });
+    btn.addEventListener('touchcancel', end, { passive: false });
+    btn.addEventListener('mousedown', start);
+    btn.addEventListener('mouseup', end);
+    btn.addEventListener('mouseleave', end);
+  }
+
+  bindHoldButton(btnWalk, 'isWalking');
+  bindHoldButton(btnPinch, 'isPinching');
+  startBtn.addEventListener('click', startGame);
+
+  // Update Loop
+  function update() {
+    if (state.status !== 'playing') return;
+
+    // 1. 突風イベント（風鈴を揺らす自然の脅威）
+    state.windTimer--;
+    if (state.windTimer <= 0) {
+      state.windGust = (Math.random() > 0.5 ? 1 : -1) * (0.8 + Math.random() * 0.7);
+      state.windTimer = 180 + Math.floor(Math.random() * 140);
+      addPopup(canvas.width / 2, 260, '🍃 隙間風が吹いた！', '#a5d8ff');
+    }
+    state.windGust *= 0.96;
+
+    // 2. プレイヤーの移動
+    if (state.isWalking) {
+      const speed = state.isPinching ? 1.5 : 2.5; // つまみながら歩くと少し遅い
+      state.distance += speed;
+      state.stepTimer++;
+      if (state.stepTimer >= 16) {
+        state.stepTimer = 0;
+        playStepSound();
+      }
+      // 歩く風圧で風鈴が少し揺れる
+      state.fuurins.forEach((f, idx) => {
+        f.vel += Math.sin(state.distance * 0.05 + idx) * 0.004;
+      });
+    }
+
+    // 3. 風鈴の物理演算
+    state.fuurins.forEach((f, i) => {
+      if (f.ringCooldown > 0) f.ringCooldown--;
+
+      if (state.isPinching) {
+        // つまんでいる間は強制的に角度と速度を0へ収束
+        f.angle *= 0.7;
+        f.vel *= 0.5;
+      } else {
+        // 振り子運動 + 風の影響
+        const force = -0.045 * Math.sin(f.angle) + state.windGust * 0.012;
+        f.vel = (f.vel + force) * 0.985;
+        f.angle += f.vel;
+
+        // 一定以上揺れると「チリン！」と鳴って理不尽ゲージ上昇
+        if (Math.abs(f.angle) > 0.36 && f.ringCooldown === 0) {
+          f.ringCooldown = 45;
+          playFuurinSound(i * 180);
+          addParticles(f.x, f.y + 30, '#fff3bf', 10);
+          addPopup(f.x, f.y - 10, 'チリーン♪ (+怒り)', '#ff8787');
+          triggerShake(6, 8);
+          state.anger += 16;
+          state.lastViolationReason = '風鈴が「チリーン♪」と風流に鳴り響いてバレた！';
+        }
+      }
+    });
+
+    // 4. 理不尽ルールの更新と判定
+    state.ruleTimer--;
+    if (state.ruleTimer <= 0) {
+      pickNextRule();
+    }
+    ruleTimerFill.style.width = `${(state.ruleTimer / state.ruleMaxTime) * 100}%`;
+
+    if (state.currentRule) {
+      const penalty = state.currentRule.check(state);
+      if (penalty > 0) {
+        state.anger += penalty * 0.32;
+        state.lastViolationReason = state.currentRule.reason;
+        if (Math.random() < 0.15) {
+          triggerShake(4, 4);
+          addParticles(canvas.width / 2, canvas.height * 0.45, '#ff4d4d', 3);
+        }
+      } else {
+        // ルールを守っているとごくわずかに怒りが冷める
+        state.anger = Math.max(0, state.anger - 0.06);
+      }
+    }
+
+    // 5. エフェクト更新
+    if (state.shakeTime > 0) state.shakeTime--;
+    state.particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+    });
+    state.particles = state.particles.filter(p => p.life > 0);
+
+    state.popups.forEach(p => {
+      p.y -= 0.8;
+      p.life--;
+    });
+    state.popups = state.popups.filter(p => p.life > 0);
+
+    // 6. UI反映 & 勝敗判定
+    const distPct = Math.min(100, Math.floor((state.distance / GOAL_DISTANCE) * 100));
+    const angerPct = Math.min(100, Math.floor(state.anger));
+    distFill.style.width = `${distPct}%`;
+    distText.textContent = `${distPct}%`;
+    angerFill.style.width = `${angerPct}%`;
+    angerText.textContent = `${angerPct}%`;
+
+    if (state.anger >= 100) {
+      endGame(false);
+    } else if (state.distance >= GOAL_DISTANCE) {
+      endGame(true);
+    }
+  }
+
+  // Draw Loop
+  function draw() {
+    ctx.save();
+    if (state.shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * state.shakeIntensity;
+      const dy = (Math.random() - 0.5) * state.shakeIntensity;
+      ctx.translate(dx, dy);
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    // 背景（牢屋の廊下）
+    ctx.fillStyle = '#141824';
+    ctx.fillRect(0, 0, w, h);
+
+    // 鉄格子（スクロール演出）
+    const scrollOffset = (state.distance * 2) % 80;
+    ctx.strokeStyle = '#252c40';
+    ctx.lineWidth = 6;
+    for (let x = -scrollOffset; x < w + 80; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 120);
+      ctx.lineTo(x, h - 110);
+      ctx.stroke();
+    }
+
+    // ゴール扉（近づくと見えてくる）
+    const remain = GOAL_DISTANCE - state.distance;
+    if (remain < 250) {
+      const doorX = w - (250 - remain) * 1.4;
+      ctx.fillStyle = '#2b8a3e';
+      ctx.fillRect(doorX, h * 0.42, 70, h * 0.35);
+      ctx.strokeStyle = '#8ce99a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(doorX, h * 0.42, 70, h * 0.35);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('EXIT', doorX + 18, h * 0.42 + 25);
+    }
+
+    // 風のライン演出
+    if (Math.abs(state.windGust) > 0.15) {
+      ctx.strokeStyle = 'rgba(165, 216, 255, 0.35)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const wy = 190 + i * 25;
+        const wx = ((Date.now() * 0.5 * Math.sign(state.windGust) + i * 90) % w + w) % w;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.lineTo(wx + 50 * Math.sign(state.windGust), wy);
+        ctx.stroke();
+      }
+    }
+
+    // 理不尽看守（中央奥に巨大シルエット＆ギロッと光る目）
+    const guardX = w / 2;
+    const guardY = h * 0.46;
+    const angerScale = 1 + (state.anger / 100) * 0.25;
+    ctx.save();
+    ctx.translate(guardX, guardY);
+    ctx.scale(angerScale, angerScale);
+
+    // 看守の体
+    ctx.fillStyle = state.anger > 60 ? '#4a151b' : '#1e2436';
+    ctx.beginPath();
+    ctx.arc(0, 20, 55, Math.PI, 0);
+    ctx.lineTo(65, 90);
+    ctx.lineTo(-65, 90);
+    ctx.closePath();
+    ctx.fill();
+
+    // 看守の帽子
+    ctx.fillStyle = '#0b0d14';
+    ctx.fillRect(-42, -38, 84, 16);
+    ctx.fillStyle = '#fcc419';
+    ctx.fillRect(-12, -34, 24, 8); // バッジ
+
+    // 看守の顔
+    ctx.fillStyle = state.anger > 50 ? '#ff8787' : '#d0bfff';
+    ctx.beginPath();
+    ctx.arc(0, -10, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 怒りの眉毛と目
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-22, -22); ctx.lineTo(-6, -14);
+    ctx.moveTo(22, -22); ctx.lineTo(6, -14);
+    ctx.stroke();
+
+    ctx.fillStyle = state.anger > 40 ? '#ff0000' : '#111';
+    ctx.beginPath();
+    ctx.arc(-13, -10, 5, 0, Math.PI * 2);
+    ctx.arc(13, -10, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 天井の梁＆風鈴
+    ctx.fillStyle = '#3b2818';
+    ctx.fillRect(0, 175, w, 12);
+
+    state.fuurins.forEach(f => {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+
+      // 紐
+      ctx.strokeStyle = '#ccc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, 10);
+      ctx.stroke();
+
+      // ガラスドーム
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.arc(0, 22, 16, Math.PI, 0);
+      ctx.lineTo(18, 32);
+      ctx.lineTo(-18, 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 短冊（タンザク）
+      ctx.fillStyle = state.isPinching ? '#69db7c' : '#fff';
+      ctx.fillRect(-5, 34, 10, 28);
+
+      // つまみ手エフェクト
+      if (state.isPinching) {
+        ctx.fillStyle = '#ffd8a8';
+        ctx.beginPath();
+        ctx.arc(0, 48, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e8590c';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+
+    // 床
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(0, h - 120, w, 120);
+
+    // 脱獄犯（プレイヤー）
+    const px = 75 + (state.distance / GOAL_DISTANCE) * (w - 170);
+    const py = h - 145 + (state.isWalking ? Math.sin(state.distance * 0.3) * 5 : 0);
+
+    ctx.save();
+    ctx.translate(px, py);
+    // 囚人服（白黒ボーダー）
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-16, -15, 32, 38);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(-16, -9, 32, 6);
+    ctx.fillRect(-16, 3, 32, 6);
+    ctx.fillRect(-16, 15, 32, 6);
+
+    // 頭（ニット帽）
+    ctx.fillStyle = '#ffd8a8';
+    ctx.beginPath();
+    ctx.arc(0, -28, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(0, -31, 14, Math.PI, 0);
+    ctx.fill();
+
+    // 汗マーク（怒りが高いと焦る）
+    if (state.anger > 40) {
+      ctx.fillStyle = '#4dabf7';
+      ctx.beginPath();
+      ctx.arc(-18, -32, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // パーティクル
+    state.particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.life / 40;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // ポップアップテキスト
+    state.popups.forEach(p => {
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000';
+      ctx.fillText(p.text, p.x + 1, p.y + 1);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    });
+
+    ctx.restore();
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+})();
+</script>
+</body>
+</html>
