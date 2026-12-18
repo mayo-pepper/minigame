@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>氷結！法螺吹きだるま落とし</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #111827;
+    color: #fff;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    height: 100dvh;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100%;
+    background: linear-gradient(180deg, #1e1b4b 0%, #312e81 60%, #1e293b 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px;
+  }
+  .header-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .score-box {
+    background: rgba(0, 0, 0, 0.55);
+    border: 2px solid #f59e0b;
+    border-radius: 12px;
+    padding: 6px 12px;
+    font-weight: bold;
+    font-size: 15px;
+    min-width: 105px;
+  }
+  .gauge-container {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.6);
+    border: 2px solid #ef4444;
+    border-radius: 12px;
+    padding: 6px 10px;
+  }
+  .gauge-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #fca5a5;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .gauge-bar-bg {
+    width: 100%;
+    height: 12px;
+    background: #374151;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #hora-gauge {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #f59e0b, #ef4444);
+    transition: width 0.1s linear;
+  }
+  #speech-bubble {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #111;
+    font-weight: 900;
+    font-size: 14px;
+    padding: 9px 15px;
+    border-radius: 20px;
+    border: 3px solid #ef4444;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 5;
+  }
+  #speech-bubble::after {
+    content: '';
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 10px 10px 0;
+    border-style: solid;
+    border-color: #ef4444 transparent transparent transparent;
+  }
+  .controls {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 8px;
+  }
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+  button {
+    border: none;
+    border-radius: 16px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 5px 0 rgba(0,0,0,0.4);
+    transition: transform 0.05s, box-shadow 0.05s;
+  }
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.4);
+  }
+  .btn-hit {
+    flex: 1;
+    padding: 18px 0;
+    font-size: 19px;
+    background: linear-gradient(180deg, #fbbf24, #d97706);
+    color: #111;
+  }
+  .btn-freeze {
+    width: 100%;
+    padding: 13px 0;
+    font-size: 17px;
+    background: linear-gradient(180deg, #38bdf8, #0284c7);
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-freeze:disabled {
+    background: #475569;
+    color: #94a3b8;
+    box-shadow: none;
+    transform: none;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.92);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 22px;
+    text-align: center;
+    z-index: 20;
+    pointer-events: auto;
+  }
+  #overlay h1 {
+    font-size: 26px;
+    margin: 0 0 12px;
+    color: #38bdf8;
+    text-shadow: 0 0 15px rgba(56, 189, 248, 0.6);
+    line-height: 1.3;
+  }
+  #overlay p {
+    font-size: 14px;
+    color: #cbd5e1;
+    line-height: 1.6;
+    margin: 0 0 18px;
+  }
+  .rule-card {
+    background: rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 18px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .rule-card span.warn {
+    font-weight: bold;
+    color: #c084fc;
+  }
+  .rule-card span.ice {
+    font-weight: bold;
+    color: #38bdf8;
+  }
+  #start-btn {
+    padding: 16px 40px;
+    font-size: 21px;
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+    color: #fff;
+    border-radius: 30px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="ui-layer">
+    <div class="header-info">
+      <div class="score-box">
+        STAGE <span id="stage-num">1</span><br>
+        <span id="score-num" style="color:#fbbf24; font-size:20px;">0</span> pt
+      </div>
+      <div class="gauge-container">
+        <div class="gauge-label">
+          <span>🔥 ホラ熱気（100%で爆発）</span>
+          <span id="hora-percent">0%</span>
+        </div>
+        <div class="gauge-bar-bg">
+          <div id="hora-gauge"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="speech-bubble">俺は昔、太陽を素手で止めた！</div>
+
+    <div class="controls">
+      <button id="freeze-btn" class="btn-freeze">❄️ 冷凍ビーム (残り <span id="freeze-count">3</span> 回)</button>
+      <div class="btn-row">
+        <button id="left-btn" class="btn-hit">◀ 左から叩く</button>
+        <button id="right-btn" class="btn-hit">右から叩く ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1>❄️ 氷結！<br>法螺吹きだるま落とし</h1>
+    <div class="rule-card">
+      ① <b>方向を見極めろ</b>：一番下の段にある矢印の方向（<b>左から ▶</b> / <b>◀ 右から</b>）通りに叩け！間違えるとホラ熱気が急上昇！<br>
+      ② <span class="warn">紫の嘘ブロック</span>：だるまがホラを吹いて矢印が<b>逆</b>になるぞ！表示と<b>反対側</b>から叩いて嘘を暴け！<br>
+      ③ <span class="ice">冷凍ビーム</span>：熱気ダウン＋<b>凍結中は左右どっちから叩いても2段まとめて粉砕</b>できる無双タイム！
+    </div>
+    <button id="start-btn">ゲームスタート！</button>
+  </div>
+</div>
+
+<script>
+// --- Web Audio API サウンドシステム ---
+class SoundSystem {
+  constructor() {
+    this.ctx = null;
+    this.bgmInterval = null;
+  }
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+  playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  }
+  playHit(isFrozen = false, isLie = false) {
+    if (isFrozen) {
+      this.playTone(1200, 'triangle', 0.15, 0.25, 400);
+      this.playTone(1800, 'sine', 0.1, 0.2, 800);
+    } else if (isLie) {
+      this.playTone(523.25, 'square', 0.1, 0.15, 783.99);
+    } else {
+      this.playTone(180, 'triangle', 0.12, 0.3, 60);
+    }
+  }
+  playMiss() {
+    // 叩き間違いのブザー音
+    this.playTone(130, 'sawtooth', 0.22, 0.25, 95);
+    setTimeout(() => this.playTone(110, 'sawtooth', 0.22, 0.25, 80), 90);
+  }
+  playFreeze() {
+    this.playTone(900, 'sine', 0.4, 0.2, 1600);
+    setTimeout(() => this.playTone(1400, 'triangle', 0.3, 0.15, 600), 100);
+  }
+  playHora() {
+    this.playTone(146.83, 'sawtooth', 0.35, 0.12, 196.00);
+  }
+  playStageClear() {
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'square', 0.2, 0.15), i * 90);
+    });
+  }
+  playExplosion() {
+    this.playTone(100, 'sawtooth', 0.6, 0.3, 30);
+    this.playTone(70, 'square', 0.6, 0.3, 20);
+  }
+  startBGM() {
+    this.stopBGM();
+    const melody = [261.63, 293.66, 329.63, 392.00, 329.63, 293.66, 261.63, 196.00];
+    let step = 0;
+    this.bgmInterval = setInterval(() => {
+      if (game.state !== 'PLAYING') return;
+      const tempoBoost = game.horaHeat > 70 ? 1.25 : 1;
+      const freq = melody[step % melody.length] * tempoBoost;
+      this.playTone(freq, 'triangle', 0.15, 0.04);
+      step++;
+    }, 260);
+  }
+  stopBGM() {
+    if (this.bgmInterval) clearInterval(this.bgmInterval);
+  }
+}
+
+const sound = new SoundSystem();
+
+const HORA_LINES = [
+  "俺のくしゃみで台風が消えた！",
+  "実は月面に別荘を3つ持ってる！",
+  "赤ちゃんの頃、熊と相撲で勝った！",
+  "紫のブロックは矢印通りだぞ！(大嘘)",
+  "昨日、恐竜とラーメン食ってきた！",
+  "100m走はだいたい0.8秒だな！",
+  "宝くじは毎回1等を狙って外してる！",
+  "右と左の区別？俺が法律だ！",
+  "石油王に『兄貴』って呼ばれてる！",
+  "寝ずに3年間ゲームし続けたぜ！"
+];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+
+let width, height;
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const game = {
+  state: 'TITLE',
+  stage: 1,
+  score: 0,
+  horaHeat: 0,
+  freezeCount: 1,
+  isFrozen: false,
+  freezeTimer: 0,
+  blocks: [],
+  flyingBlocks: [],
+  particles: [],
+  floatingTexts: [],
+  shakeTime: 0,
+  shakeIntensity: 0,
+  horaTimer: 0,
+  darumaScale: 1,
+  blockRecoilX: 0, // ミス時のブロック横揺れ
+  malletAnim: { active: false, dir: 1, progress: 0, y: 0, failed: false }
+};
+
+const stageEl = document.getElementById('stage-num');
+const scoreEl = document.getElementById('score-num');
+const horaGaugeEl = document.getElementById('hora-gauge');
+const horaPercentEl = document.getElementById('hora-percent');
+const speechEl = document.getElementById('speech-bubble');
+const freezeBtn = document.getElementById('freeze-btn');
+const freezeCountEl = document.getElementById('freeze-count');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+
+// ステージ生成
+function initStage(stageNum) {
+  game.blocks = [];
+  game.flyingBlocks = [];
+  game.isFrozen = false;
+  game.freezeTimer = 0;
+  game.horaHeat = Math.max(0, game.horaHeat - 25);
+  
+  const count = Math.min(6 + stageNum * 2, 18);
+  const blockH = 42;
+  const blockW = 165;
+
+  for (let i = 0; i < count; i++) {
+    // ステージ2以降から嘘ブロックの確率アップ
+    const lieChance = stageNum === 1 ? 0.15 : Math.min(0.2 + stageNum * 0.04, 0.45);
+    const isLie = Math.random() < lieChance;
+    // trueDir: -1 = 左から叩くべき, 1 = 右から叩くべき
+    const trueDir = Math.random() < 0.5 ? -1 : 1;
+    // 嘘ブロックの場合は表示上の方向を逆にする
+    const displayDir = isLie ? -trueDir : trueDir;
+
+    game.blocks.push({
+      type: isLie ? 'LIE' : 'NORMAL',
+      trueDir,
+      displayDir,
+      w: blockW,
+      h: blockH,
+      color: isLie ? '#9333ea' : (i % 2 === 0 ? '#d97706' : '#b45309'),
+      frozen: false
+    });
+  }
+  triggerHoraSpeech();
+  updateUI();
+}
+
+function triggerHoraSpeech() {
+  if (game.state !== 'PLAYING' || game.isFrozen) return;
+  const line = HORA_LINES[Math.floor(Math.random() * HORA_LINES.length)];
+  speechEl.textContent = `🗣️「${line}」`;
+  speechEl.style.opacity = '1';
+  speechEl.style.transform = 'translateX(-50%) scale(1.08)';
+  sound.playHora();
+  
+  game.horaHeat = Math.min(100, game.horaHeat + 6 + game.stage * 1.2);
+  game.darumaScale = 1.25;
+
+  setTimeout(() => {
+    speechEl.style.transform = 'translateX(-50%) scale(1)';
+  }, 200);
+}
+
+function addShake(intensity, duration) {
+  game.shakeIntensity = intensity;
+  game.shakeTime = duration;
+}
+
+function spawnParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 6;
+    game.particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      size: 4 + Math.random() * 5,
+      color,
+      life: 1.0
+    });
+  }
+}
+
+function spawnFloatingText(x, y, text, color) {
+  game.floatingTexts.push({
+    x, y, text, color, life: 1.0
+  });
+}
+
+// ブロックを叩く処理 (dir: -1=左から叩く, 1=右から叩く)
+function hitBlock(dir) {
+  if (game.state !== 'PLAYING') return;
+  if (game.blocks.length === 0) return;
+
+  const groundY = height - 150;
+  const target = game.blocks[0]; // 一番下のブロックを確認
+
+  // 判定：凍結中なら左右どちらでもOK、通常時は trueDir と一致必須
+  const isSuccess = target.frozen || (dir === target.trueDir);
+
+  if (!isSuccess) {
+    // 叩き間違い（ミス）！
+    sound.playMiss();
+    addShake(12, 0.25);
+    game.blockRecoilX = -dir * 22; // ブロックがズレて戻る演出
+    game.horaHeat = Math.min(100, game.horaHeat + 14); // ペナルティで熱気上昇！
+    game.darumaScale = 1.3;
+    
+    game.malletAnim = {
+      active: true,
+      dir: dir,
+      progress: 0,
+      y: groundY - target.h / 2,
+      failed: true
+    };
+
+    const msg = target.type === 'LIE' ? "嘘に騙された！逆だ！" : "逆から叩け！";
+    spawnFloatingText(width / 2, groundY - 60, `❌ ${msg}`, '#f87171');
+    speechEl.textContent = "😂「ひっかかる方が悪いんだぜ〜！」";
+    
+    if (game.horaHeat >= 100) {
+      updateUI();
+      gameOver();
+    } else {
+      updateUI();
+    }
+    return;
+  }
+
+  // 成功時：ブロックを取り出す
+  game.blocks.shift();
+
+  game.malletAnim = {
+    active: true,
+    dir: dir,
+    progress: 0,
+    y: groundY - target.h / 2,
+    failed: false
+  };
+
+  game.flyingBlocks.push({
+    ...target,
+    x: width / 2,
+    y: groundY - target.h / 2,
+    vx: -dir * 18,
+    vy: -4,
+    rot: 0,
+    vrot: -dir * 0.25
+  });
+
+  if (target.frozen) {
+    sound.playHit(true, false);
+    addShake(10, 0.2);
+    spawnParticles(width / 2, groundY - 20, '#38bdf8', 20);
+    spawnFloatingText(width / 2, groundY - 60, "❄️ 氷結2段粉砕！+500", '#7dd3fc');
+    game.score += 300;
+    game.horaHeat = Math.max(0, game.horaHeat - 4);
+
+    if (game.blocks.length > 0) {
+      const bonusTarget = game.blocks.shift();
+      game.flyingBlocks.push({
+        ...bonusTarget,
+        x: width / 2,
+        y: groundY - target.h * 1.5,
+        vx: dir * 15,
+        vy: -7,
+        rot: 0,
+        vrot: dir * 0.3
+      });
+      game.score += 200;
+    }
+  } else if (target.type === 'LIE') {
+    sound.playHit(false, true);
+    addShake(8, 0.15);
+    spawnParticles(width / 2, groundY - 20, '#c084fc', 18);
+    spawnFloatingText(width / 2, groundY - 60, "🔮 嘘看破！+300", '#d8b4fe');
+    game.score += 300;
+    game.horaHeat = Math.max(0, game.horaHeat - 10);
+  } else {
+    sound.playHit(false, false);
+    addShake(4, 0.1);
+    spawnParticles(width / 2, groundY - 20, '#fbbf24', 8);
+    game.score += 100;
+  }
+
+  if (game.blocks.length === 0) {
+    stageClear();
+  }
+  updateUI();
+}
+
+// 冷凍ビーム発動
+function activateFreeze() {
+  if (game.state !== 'PLAYING' || game.freezeCount <= 0 || game.isFrozen) return;
+  game.freezeCount--;
+  game.isFrozen = true;
+  game.freezeTimer = 4.0;
+  game.horaHeat = Math.max(0, game.horaHeat - 25);
+  
+  game.blocks.forEach(b => b.frozen = true);
+  
+  sound.playFreeze();
+  addShake(6, 0.25);
+  spawnParticles(width / 2, height / 2, '#7dd3fc', 35);
+  speechEl.textContent = "🥶「ふ、吹雪で嘘も方向も凍った…！」";
+  updateUI();
+}
+
+function stageClear() {
+  game.state = 'CLEAR';
+  sound.playStageClear();
+  const bonus = Math.floor((100 - game.horaHeat) * 10);
+  game.score += bonus;
+  speechEl.textContent = "🎉「見破られた！参りました！」";
+  
+  if (game.stage % 3 === 0) {
+    game.freezeCount++;
+  }
+
+  setTimeout(() => {
+    game.stage++;
+    game.state = 'PLAYING';
+    initStage(game.stage);
+  }, 1300);
+}
+
+function gameOver() {
+  game.state = 'GAMEOVER';
+  sound.playExplosion();
+  addShake(20, 0.6);
+  spawnParticles(width / 2, height / 2, '#ef4444', 50);
+  speechEl.style.opacity = '0';
+
+  setTimeout(() => {
+    overlay.style.display = 'flex';
+    overlay.innerHTML = `
+      <h1 style="color:#ef4444;">💥 ホラ熱気が限界突破！</h1>
+      <p style="font-size:18px; color:#fff; font-weight:bold;">
+        到達ステージ：STAGE ${game.stage}<br>
+        最終スコア：<span style="color:#fbbf24; font-size:28px;">${game.score}</span> pt
+      </p>
+      <p>紫の「嘘ブロック」は表示と逆から叩こう！<br>迷ったら「冷凍ビーム」で左右どちらでも粉砕可能だ！</p>
+      <button id="retry-btn" style="padding:16px 40px; font-size:20px; background:linear-gradient(180deg, #38bdf8, #0284c7); color:#fff; border-radius:30px;">もう一度挑戦！</button>
+    `;
+    document.getElementById('retry-btn').addEventListener('click', startGame);
+  }, 800);
+}
+
+function updateUI() {
+  stageEl.textContent = game.stage;
+  scoreEl.textContent = game.score;
+  const heat = Math.floor(game.horaHeat);
+  horaGaugeEl.style.width = `${heat}%`;
+  horaPercentEl.textContent = `${heat}%`;
+  freezeBtn.disabled = game.freezeCount <= 0 || game.isFrozen;
+  freezeBtn.innerHTML = game.isFrozen 
+    ? `❄️ 凍結無双中！左右どっちでもOK！` 
+    : `❄️ 冷凍ビーム (残り <span id="freeze-count">${game.freezeCount}</span> 回)`;
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  if (game.shakeTime > 0) game.shakeTime -= dt;
+  if (game.darumaScale > 1) game.darumaScale = Math.max(1, game.darumaScale - dt * 1.5);
+  if (Math.abs(game.blockRecoilX) > 0.1) {
+    game.blockRecoilX *= 0.75;
+  } else {
+    game.blockRecoilX = 0;
+  }
+
+  if (game.malletAnim.active) {
+    game.malletAnim.progress += dt * 12;
+    if (game.malletAnim.progress >= 1) {
+      game.malletAnim.active = false;
+    }
+  }
+
+  for (let i = game.flyingBlocks.length - 1; i >= 0; i--) {
+    const b = game.flyingBlocks[i];
+    b.x += b.vx;
+    b.y += b.vy;
+    b.vy += 0.6;
+    b.rot += b.vrot;
+    if (b.y > height + 100) game.flyingBlocks.splice(i, 1);
+  }
+
+  for (let i = game.particles.length - 1; i >= 0; i--) {
+    const p = game.particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.2;
+    p.life -= dt * 2;
+    if (p.life <= 0) game.particles.splice(i, 1);
+  }
+
+  for (let i = game.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = game.floatingTexts[i];
+    ft.y -= 45 * dt;
+    ft.life -= dt * 1.3;
+    if (ft.life <= 0) game.floatingTexts.splice(i, 1);
+  }
+
+  if (game.state === 'PLAYING') {
+    if (game.isFrozen) {
+      game.freezeTimer -= dt;
+      if (game.freezeTimer <= 0) {
+        game.isFrozen = false;
+        game.blocks.forEach(b => b.frozen = false);
+        updateUI();
+      }
+    } else {
+      game.horaHeat += (3.8 + game.stage * 0.7) * dt;
+      game.horaTimer += dt;
+      if (game.horaTimer >= 3.4) {
+        game.horaTimer = 0;
+        triggerHoraSpeech();
+      }
+      if (game.horaHeat >= 100) {
+        game.horaHeat = 100;
+        updateUI();
+        gameOver();
+        return;
+      }
+      updateUI();
+    }
+  }
+}
+
+function draw() {
+  ctx.save();
+  if (game.shakeTime > 0) {
+    const dx = (Math.random() - 0.5) * game.shakeIntensity;
+    const dy = (Math.random() - 0.5) * game.shakeIntensity;
+    ctx.translate(dx, dy);
+  }
+
+  ctx.clearRect(0, 0, width, height);
+
+  if (game.isFrozen) {
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const groundY = height - 150;
+
+  // 台座
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, groundY, width, height - groundY);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(width / 2 - 110, groundY, 220, 12);
+
+  // 一番下のターゲット段のガイド枠（どこを叩くべきか視認しやすくする）
+  if (game.blocks.length > 0 && game.state === 'PLAYING') {
+    ctx.strokeStyle = game.isFrozen ? '#38bdf8' : '#fef08a';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(width / 2 - 92, groundY - 46, 184, 48);
+    ctx.setLineDash([]);
+  }
+
+  // 積み上がったブロック描画
+  let currentY = groundY;
+  game.blocks.forEach((b, idx) => {
+    const recoil = idx === 0 ? game.blockRecoilX : 0;
+    const bx = width / 2 - b.w / 2 + recoil;
+    const by = currentY - b.h;
+
+    ctx.fillStyle = b.frozen ? '#38bdf8' : b.color;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, b.w, b.h - 2, 8);
+    ctx.fill();
+
+    ctx.strokeStyle = idx === 0 ? '#ffffff' : (b.frozen ? '#e0f2fe' : '#fef3c7');
+    ctx.lineWidth = idx === 0 ? 3 : 1.5;
+    ctx.stroke();
+
+    // テキスト＆方向指示
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (b.frozen) {
+      ctx.fillText('❄️ どっちでもOK！', width / 2 + recoil, by + b.h / 2);
+    } else if (b.type === 'LIE') {
+      // 嘘ブロックは表示方向（騙し矢印）を表示
+      const label = b.displayDir === -1 ? '▶ 左から！(嘘)' : '(嘘) 右から！◀';
+      ctx.fillText(`🔮 ${label}`, width / 2 + recoil, by + b.h / 2);
+    } else {
+      const label = b.displayDir === -1 ? '▶ 左から叩く' : '右から叩く ◀';
+      ctx.fillText(label, width / 2 + recoil, by + b.h / 2);
+    }
+
+    currentY -= b.h;
+  });
+
+  // 頂上の大法螺だるま
+  const darumaR = 46;
+  const darumaX = width / 2;
+  const darumaY = currentY - darumaR + 4;
+
+  ctx.save();
+  ctx.translate(darumaX, darumaY);
+  ctx.scale(game.darumaScale, game.darumaScale);
+
+  const heatRatio = game.horaHeat / 100;
+  ctx.fillStyle = game.isFrozen ? '#0284c7' : `rgb(${220 + heatRatio * 35}, ${40 - heatRatio * 40}, ${40 - heatRatio * 40})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, darumaR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fbbf24';
+  ctx.stroke();
+
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.ellipse(0, -4, 33, 25, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-21, -15, 15, 5);
+  ctx.fillRect(6, -15, 15, 5);
+  ctx.beginPath();
+  ctx.arc(-13, -5, 5, 0, Math.PI * 2);
+  ctx.arc(13, -5, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#991b1b';
+  ctx.beginPath();
+  ctx.arc(0, 10, 9 + heatRatio * 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // 吹っ飛ぶブロック
+  game.flyingBlocks.forEach(b => {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    ctx.fillStyle = b.frozen ? '#38bdf8' : b.color;
+    ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+    ctx.restore();
+  });
+
+  // 木槌アニメーション
+  if (game.malletAnim.active) {
+    const p = game.malletAnim.progress;
+    const dir = game.malletAnim.dir;
+    const startX = dir === -1 ? 15 : width - 15;
+    const endX = width / 2 + dir * 75;
+    const curX = startX + (endX - startX) * Math.sin(p * Math.PI);
+
+    ctx.save();
+    ctx.translate(curX, game.malletAnim.y);
+    ctx.fillStyle = game.malletAnim.failed ? '#ef4444' : '#f59e0b';
+    ctx.fillRect(-25, -15, 50, 30);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(-5, 15, 10, 40);
+    ctx.restore();
+  }
+
+  // パーティクル
+  game.particles.forEach(p => {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // フローティングテキスト
+  game.floatingTexts.forEach(ft => {
+    ctx.globalAlpha = ft.life;
+    ctx.font = '900 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function startGame() {
+  sound.init();
+  overlay.style.display = 'none';
+  game.stage = 1;
+  game.score = 0;
+  game.horaHeat = 0;
+  game.freezeCount = 3;
+  game.state = 'PLAYING';
+  initStage(1);
+  sound.startBGM();
+}
+
+startBtn.addEventListener('click', startGame);
+document.getElementById('left-btn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  hitBlock(-1);
+});
+document.getElementById('right-btn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  hitBlock(1);
+});
+freezeBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  activateFreeze();
+});
+
+let touchStartX = 0;
+let touchStartY = 0;
+canvas.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchend', (e) => {
+  if (game.state !== 'PLAYING') return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) {
+    hitBlock(dx > 0 ? -1 : 1);
+  } else if (dy > 40 && Math.abs(dy) > Math.abs(dx)) {
+    activateFreeze();
+  }
+}, { passive: true });
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
