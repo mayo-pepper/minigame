@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>チクチク雷撃モグラ</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #111;
+    overflow: hidden;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100%;
+    background: #1a1a2e;
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    color: #fff;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .score-box {
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  .sub-score {
+    font-size: 13px;
+    color: #ffd700;
+  }
+  .life-box {
+    font-size: 22px;
+  }
+  #fever-banner {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, #ff8c00, #ffd700, #ff8c00);
+    color: #111;
+    font-weight: 900;
+    font-size: 18px;
+    padding: 4px 16px;
+    border-radius: 20px;
+    border: 2px solid #fff;
+    box-shadow: 0 0 15px #ffd700;
+    opacity: 0;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+  #overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 15, 28, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    color: #fff;
+    padding: 24px;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  h1 {
+    font-size: 32px;
+    margin: 0 0 8px 0;
+    color: #ffd700;
+    text-shadow: 0 4px 0 #b85d00, 0 0 15px rgba(255, 215, 0, 0.6);
+    line-height: 1.2;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #a0a0c0;
+    margin-bottom: 20px;
+  }
+  .rules {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 24px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    width: 100%;
+  }
+  .rules b {
+    color: #ffd700;
+  }
+  .rules .danger {
+    color: #ff5e7e;
+    font-weight: bold;
+  }
+  .rules .good {
+    color: #4deeea;
+    font-weight: bold;
+  }
+  button {
+    background: linear-gradient(180deg, #ffcf40, #ff8c00);
+    color: #1a1000;
+    border: 3px solid #fff;
+    border-radius: 30px;
+    padding: 14px 40px;
+    font-size: 20px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #b35900, 0 10px 20px rgba(0,0,0,0.5);
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #b35900;
+  }
+  #result-score {
+    font-size: 36px;
+    font-weight: 900;
+    color: #4deeea;
+    margin: 10px 0;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .hint-bottom {
+    text-align: center;
+    color: rgba(255,255,255,0.7);
+    font-size: 13px;
+    font-weight: bold;
+    text-shadow: 1px 1px 0 #000;
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+  
+  <div id="ui-layer">
+    <div class="hud-top">
+      <div>
+        <div class="score-box" id="scoreDisplay">0</div>
+        <div class="sub-score" id="comboDisplay">COMBO x1</div>
+      </div>
+      <div class="life-box" id="lifeDisplay">❤️❤️❤️</div>
+    </div>
+    <div id="fever-banner">⚡ 帯電フィーバー！無敵体当たり！ ⚡</div>
+    <div class="hint-bottom" id="controlHint">長押しで【潜る】 / 離して【飛び出す】</div>
+  </div>
+
+  <div id="overlay">
+    <h1>チクチク<br>雷撃モグラ</h1>
+    <div class="subtitle">単語：チクチク × モグラ × カミナリ</div>
+    <div class="rules">
+      <div>🦔 <b>チクチク（トゲ玉）</b>：<br>地上にいると刺さる！<span class="good">長押しで潜って</span>回避、または<span class="good">飛び出し衝撃波</span>で弾き飛ばせ！</div>
+      <div style="margin-top:8px;">⚡ <b>カミナリ（落雷）</b>：<br>地中にいると感電！<span class="danger">あえて地上で打たれる</span>と帯電覚醒して無敵モード突入！</div>
+      <div style="margin-top:8px;">💨 <b>モグラの息継ぎ</b>：<br>地中では酸素ゲージを消費。酸欠に注意！</div>
+    </div>
+    <div id="result-area" style="display:none; margin-bottom: 16px;">
+      <div>SCORE</div>
+      <div id="result-score">0</div>
+      <div id="result-comment" style="font-size:14px; color:#ffd700;"></div>
+    </div>
+    <button id="startBtn">ゲームスタート</button>
+  </div>
+</div>
+
+<script>
+/**
+ * Web Audio API サウンドエンジン（BGM & SE）
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.isPlayingBgm = false;
+    this.bgmTimer = null;
+    this.step = 0;
+    this.isFever = false;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  }
+
+  playNoise(duration, vol = 0.2) {
+    if (!this.ctx) return;
+    const bufferSize = this.ctx.sampleRate * duration;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1000;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start();
+  }
+
+  // 効果音各種
+  seDig() {
+    this.playTone(220, 'triangle', 0.12, 0.15, 70);
+  }
+  sePop() {
+    this.playTone(150, 'sine', 0.18, 0.25, 520);
+  }
+  seSmash() {
+    this.playTone(440, 'square', 0.1, 0.15, 880);
+    this.playNoise(0.08, 0.15);
+  }
+  seThunderWarn() {
+    this.playTone(900, 'sine', 0.08, 0.08, 1200);
+  }
+  seThunderStrike() {
+    this.playNoise(0.35, 0.35);
+    this.playTone(120, 'sawtooth', 0.3, 0.25, 40);
+  }
+  seCharge() {
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'square', 0.15, 0.15), i * 50);
+    });
+  }
+  seDamage() {
+    this.playNoise(0.25, 0.3);
+    this.playTone(160, 'sawtooth', 0.25, 0.25, 55);
+  }
+
+  // 軽快なチップチューン風BGM
+  startBgm() {
+    this.stopBgm();
+    this.isPlayingBgm = true;
+    this.step = 0;
+    const normalNotes = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 440.00, 392.00];
+    const feverNotes  = [523.25, 659.25, 783.99, 1046.50, 783.99, 659.25, 880.00, 1046.50];
+
+    const tick = () => {
+      if (!this.isPlayingBgm) return;
+      const notes = this.isFever ? feverNotes : normalNotes;
+      const freq = notes[this.step % notes.length];
+      const type = this.isFever ? 'square' : 'triangle';
+      const vol = this.isFever ? 0.07 : 0.06;
+      this.playTone(freq, type, 0.12, vol);
+      if (this.step % 2 === 0) {
+        this.playTone(freq / 2, 'sine', 0.14, 0.07);
+      }
+      this.step++;
+      const interval = this.isFever ? 110 : 160;
+      this.bgmTimer = setTimeout(tick, interval);
+    };
+    tick();
+  }
+
+  stopBgm() {
+    this.isPlayingBgm = false;
+    if (this.bgmTimer) clearTimeout(this.bgmTimer);
+  }
+}
+
+const sound = new SoundEngine();
+
+/**
+ * ゲームメインロジック
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+
+let width, height, groundY;
+
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width;
+  canvas.height = height;
+  groundY = height * 0.65;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ゲーム状態
+let gameState = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+let score = 0;
+let combo = 1;
+let life = 3;
+let frameCount = 0;
+let difficulty = 1;
+
+// 画面エフェクト
+let shakeTime = 0;
+let shakeIntensity = 0;
+let flashAlpha = 0;
+let flashColor = '#ffffff';
+let floatingTexts = [];
+let particles = [];
+
+// プレイヤー（モグラ）
+const mole = {
+  x: 0,
+  y: 0,
+  targetX: 0,
+  radius: 26,
+  isUnderground: false,
+  oxygen: 100,
+  maxOxygen: 100,
+  feverTimer: 0,
+  invincibleTimer: 0,
+  popWaveTimer: 0,
+  squash: 1
+};
+
+// 障害物・イベント配列
+let spikes = [];     // チクチク（トゲ玉）
+let thunders = [];   // カミナリ（予告→落雷）
+let clouds = [];     // 背景の雲
+
+// 入力管理
+let isHolding = false;
+let pointerX = null;
+
+function handleInputStart(clientX) {
+  if (gameState !== 'PLAYING') return;
+  const rect = canvas.getBoundingClientRect();
+  pointerX = clientX - rect.left;
+  mole.targetX = Math.max(mole.radius + 10, Math.min(width - mole.radius - 10, pointerX));
+
+  if (!isHolding) {
+    isHolding = true;
+    if (!mole.isUnderground && mole.oxygen > 10) {
+      mole.isUnderground = true;
+      mole.squash = 0.6;
+      sound.seDig();
+      spawnDirtParticles(mole.x, groundY, 10);
+    }
+  }
+}
+
+function handleInputMove(clientX) {
+  if (gameState !== 'PLAYING' || !isHolding) return;
+  const rect = canvas.getBoundingClientRect();
+  pointerX = clientX - rect.left;
+  mole.targetX = Math.max(mole.radius + 10, Math.min(width - mole.radius - 10, pointerX));
+}
+
+function handleInputEnd() {
+  if (gameState !== 'PLAYING') return;
+  if (isHolding) {
+    isHolding = false;
+    if (mole.isUnderground) {
+      surfaceMole(true);
+    }
+  }
+}
+
+// 地上に飛び出す処理（飛び出し衝撃波発生）
+function surfaceMole(withWave) {
+  mole.isUnderground = false;
+  mole.squash = 1.4;
+  if (withWave) {
+    mole.popWaveTimer = 14;
+    sound.sePop();
+    spawnDirtParticles(mole.x, groundY, 14);
+  }
+}
+
+// タッチ＆マウスイベント
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  handleInputStart(e.touches[0].clientX);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  handleInputMove(e.touches[0].clientX);
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  handleInputEnd();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', (e) => handleInputStart(e.clientX));
+window.addEventListener('mousemove', (e) => handleInputMove(e.clientX));
+window.addEventListener('mouseup', () => handleInputEnd());
+
+// エフェクト生成関数
+function triggerShake(duration, intensity) {
+  shakeTime = duration;
+  shakeIntensity = intensity;
+}
+
+function triggerFlash(color, alpha) {
+  flashColor = color;
+  flashAlpha = alpha;
+}
+
+function addFloatingText(x, y, text, color = '#fff', size = 20) {
+  floatingTexts.push({ x, y, text, color, size, life: 45, vy: -1.8 });
+}
+
+function spawnDirtParticles(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: x + (Math.random() - 0.5) * 30,
+      y: y,
+      vx: (Math.random() - 0.5) * 7,
+      vy: -Math.random() * 6 - 2,
+      size: Math.random() * 5 + 3,
+      color: Math.random() > 0.5 ? '#8b5a2b' : '#5c3a21',
+      life: 25 + Math.random() * 15,
+      gravity: 0.35
+    });
+  }
+}
+
+function spawnSparkParticles(x, y, count, color = '#ffd700') {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 8 + 2;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: Math.random() * 4 + 2,
+      color,
+      life: 20 + Math.random() * 15,
+      gravity: 0
+    });
+  }
+}
+
+// ゲーム初期化
+function initGame() {
+  sound.init();
+  score = 0;
+  combo = 1;
+  life = 3;
+  frameCount = 0;
+  difficulty = 1;
+  spikes = [];
+  thunders = [];
+  floatingTexts = [];
+  particles = [];
+
+  mole.x = width / 2;
+  mole.targetX = width / 2;
+  mole.y = groundY;
+  mole.isUnderground = false;
+  mole.oxygen = 100;
+  mole.feverTimer = 0;
+  mole.invincibleTimer = 0;
+  mole.popWaveTimer = 0;
+  mole.squash = 1;
+
+  clouds = [
+    { x: width * 0.2, y: height * 0.14, s: 1.0, speed: 0.3 },
+    { x: width * 0.75, y: height * 0.2, s: 0.8, speed: 0.2 }
+  ];
+
+  updateHud();
+  document.getElementById('fever-banner').style.opacity = '0';
+  document.getElementById('overlay').style.display = 'none';
+  gameState = 'PLAYING';
+  sound.isFever = false;
+  sound.startBgm();
+}
+
+document.getElementById('startBtn').addEventListener('click', initGame);
+
+function updateHud() {
+  document.getElementById('scoreDisplay').textContent = Math.floor(score);
+  document.getElementById('comboDisplay').textContent = `COMBO x${combo}`;
+  document.getElementById('lifeDisplay').textContent = '❤️'.repeat(Math.max(0, life)) + '🖤'.repeat(Math.max(0, 3 - life));
+}
+
+function gameOver() {
+  gameState = 'GAMEOVER';
+  sound.stopBgm();
+  sound.seDamage();
+  triggerShake(20, 12);
+
+  const overlay = document.getElementById('overlay');
+  const resultArea = document.getElementById('result-area');
+  const resultScore = document.getElementById('result-score');
+  const resultComment = document.getElementById('result-comment');
+  const startBtn = document.getElementById('startBtn');
+
+  overlay.style.display = 'flex';
+  resultArea.style.display = 'block';
+  resultScore.textContent = Math.floor(score);
+
+  if (score >= 10000) {
+    resultComment.textContent = '⚡ 伝説の雷神モグラ爆誕！！ ⚡';
+  } else if (score >= 5000) {
+    resultComment.textContent = '🔥 かなりの帯電マスター！ 🔥';
+  } else if (score >= 2000) {
+    resultComment.textContent = '🦔 チクチクさばきが上手い！';
+  } else {
+    resultComment.textContent = '💡 カミナリにわざと当たってみよう！';
+  }
+
+  startBtn.textContent = 'もう一回あそぶ';
+}
+
+// ダメージ処理
+function damageMole(reasonText) {
+  if (mole.invincibleTimer > 0 || mole.feverTimer > 0) return;
+  life--;
+  combo = 1;
+  mole.invincibleTimer = 75;
+  sound.seDamage();
+  triggerShake(15, 10);
+  triggerFlash('#ff0033', 0.45);
+  addFloatingText(mole.x, mole.y - 40, reasonText, '#ff5e7e', 22);
+  spawnSparkParticles(mole.x, mole.y, 15, '#ff5e7e');
+  updateHud();
+
+  if (life <= 0) {
+    gameOver();
+  }
+}
+
+// 敵・ギミック生成
+function spawnSpike() {
+  const fromLeft = Math.random() < 0.5;
+  const isBouncy = Math.random() < Math.min(0.4, difficulty * 0.08);
+  const speed = (2.4 + Math.random() * 1.8) * (1 + difficulty * 0.12);
+  spikes.push({
+    x: fromLeft ? -25 : width + 25,
+    y: groundY - 18,
+    vx: fromLeft ? speed : -speed,
+    vy: isBouncy ? -6 : 0,
+    radius: isBouncy ? 20 : 17,
+    angle: 0,
+    isBouncy: isBouncy,
+    smashed: false
+  });
+}
+
+function spawnThunder() {
+  // プレイヤー付近かランダム位置に落とす
+  const targetX = Math.random() < 0.65
+    ? Math.max(40, Math.min(width - 40, mole.x + (Math.random() - 0.5) * 120))
+    : 40 + Math.random() * (width - 80);
+
+  thunders.push({
+    x: targetX,
+    width: 48,
+    timer: 50, // 予告フレーム数
+    maxTimer: 50,
+    struck: false,
+    strikeDisplayTimer: 0
+  });
+  sound.seThunderWarn();
+}
+
+// メイン更新ループ
+function update() {
+  if (gameState !== 'PLAYING') return;
+  frameCount++;
+  difficulty = 1 + frameCount / 900; // 時間経過で徐々にスピードアップ
+
+  // スコア加算（生存ボーナス）
+  score += (mole.feverTimer > 0 ? 3 : 1) * (1 + combo * 0.1);
+  if (frameCount % 10 === 0) updateHud();
+
+  // モグラの移動
+  mole.x += (mole.targetX - mole.x) * 0.22;
+  mole.squash += (1 - mole.squash) * 0.2;
+
+  // 地中と地上の状態管理
+  if (mole.isUnderground) {
+    mole.y += (groundY + 34 - mole.y) * 0.3;
+    mole.oxygen -= 0.85; // 酸素消費
+    if (mole.oxygen <= 0) {
+      mole.oxygen = 0;
+      surfaceMole(false);
+      addFloatingText(mole.x, groundY - 40, 'ぷはっ！酸欠！', '#4deeea', 18);
+    }
+  } else {
+    mole.y += (groundY - 16 - mole.y) * 0.3;
+    mole.oxygen = Math.min(mole.maxOxygen, mole.oxygen + 0.65);
+  }
+
+  // タイマー類更新
+  if (mole.invincibleTimer > 0) mole.invincibleTimer--;
+  if (mole.popWaveTimer > 0) mole.popWaveTimer--;
+
+  if (mole.feverTimer > 0) {
+    mole.feverTimer--;
+    if (frameCount % 3 === 0) {
+      spawnSparkParticles(mole.x + (Math.random()-0.5)*30, mole.y - 10, 2, '#ffd700');
+    }
+    if (mole.feverTimer === 0) {
+      sound.isFever = false;
+      document.getElementById('fever-banner').style.opacity = '0';
+      addFloatingText(mole.x, mole.y - 45, '帯電終了', '#ccc', 16);
+    }
+  }
+
+  // 出現ロジック
+  const spikeInterval = Math.max(38, Math.floor(95 - difficulty * 10));
+  if (frameCount % spikeInterval === 0) {
+    spawnSpike();
+  }
+
+  const thunderInterval = 500;
+  if (frameCount % thunderInterval === 0) {
+    spawnThunder();
+  }
+
+  // チクチク（トゲ玉）更新
+  for (let i = spikes.length - 1; i >= 0; i--) {
+    const s = spikes[i];
+    s.x += s.vx;
+    s.angle += s.vx * 0.08;
+
+    if (s.smashed) {
+      s.y += s.vy;
+      s.vy += 0.5;
+      if (s.y > height + 50) spikes.splice(i, 1);
+      continue;
+    }
+
+    if (s.isBouncy) {
+      s.y += s.vy;
+      s.vy += 0.28;
+      if (s.y >= groundY - s.radius) {
+        s.y = groundY - s.radius;
+        s.vy = -6.8;
+      }
+    }
+
+    // 飛び出し衝撃波による弾き飛ばし判定
+    if (mole.popWaveTimer > 0) {
+      const dist = Math.hypot(s.x - mole.x, s.y - groundY);
+      if (dist < 85) {
+        s.smashed = true;
+        s.vx = (s.x >= mole.x ? 1 : -1) * 9;
+        s.vy = -10;
+        const pts = 150 * combo;
+        score += pts;
+        combo++;
+        sound.seSmash();
+        triggerShake(6, 5);
+        spawnSparkParticles(s.x, s.y, 10, '#4deeea');
+        addFloatingText(s.x, s.y - 20, `弾き飛ばし! +${pts}`, '#4deeea', 18);
+        updateHud();
+        continue;
+      }
+    }
+
+    // モグラとの当たり判定
+    const dx = s.x - mole.x;
+    const dy = s.y - mole.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < s.radius + mole.radius - 6) {
+      if (mole.feverTimer > 0) {
+        // フィーバー中は体当たり粉砕！
+        s.smashed = true;
+        s.vx = (s.x >= mole.x ? 1 : -1) * 12;
+        s.vy = -12;
+        const pts = 300 * combo;
+        score += pts;
+        combo++;
+        sound.seSmash();
+        triggerShake(8, 6);
+        spawnSparkParticles(s.x, s.y, 14, '#ffd700');
+        addFloatingText(s.x, s.y - 25, `雷撃粉砕!! +${pts}`, '#ffd700', 20);
+        updateHud();
+      } else if (!mole.isUnderground) {
+        // 地上にいると刺さる！
+        spikes.splice(i, 1);
+        damageMole('チクッ！痛い！');
+        continue;
+      }
+    }
+
+    if (s.x < -60 || s.x > width + 60) {
+      spikes.splice(i, 1);
+    }
+  }
+
+  // カミナリ更新
+  for (let i = thunders.length - 1; i >= 0; i--) {
+    const t = thunders[i];
+    if (!t.struck) {
+      t.timer--;
+      if (t.timer <= 0) {
+        t.struck = true;
+        t.strikeDisplayTimer = 16;
+        sound.seThunderStrike();
+        triggerShake(12, 9);
+        triggerFlash('#ffffaa', 0.35);
+
+        // 落雷判定
+        if (Math.abs(mole.x - t.x) < t.width * 0.65) {
+          if (mole.isUnderground) {
+            // 地中だと感電ダメージ！
+            damageMole('地中感電ビリビリ！');
+          } else {
+            // 地上で浴びると帯電フィーバー覚醒！
+            mole.feverTimer = 280; // 約4.6秒無敵
+            mole.oxygen = mole.maxOxygen;
+            combo += 2;
+            score += 500;
+            sound.isFever = true;
+            sound.seCharge();
+            document.getElementById('fever-banner').style.opacity = '1';
+            spawnSparkParticles(mole.x, mole.y, 25, '#ffd700');
+            addFloatingText(mole.x, mole.y - 55, '⚡帯電覚醒!!⚡', '#ffd700', 26);
+            updateHud();
+          }
+        }
+      }
+    } else {
+      t.strikeDisplayTimer--;
+      if (t.strikeDisplayTimer <= 0) {
+        thunders.splice(i, 1);
+      }
+    }
+  }
+
+  // 雲移動
+  clouds.forEach(c => {
+    c.x += c.speed;
+    if (c.x > width + 80) c.x = -80;
+  });
+
+  // パーティクル更新
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += p.gravity;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // フローティングテキスト更新
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y += ft.vy;
+    ft.life--;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
+  if (shakeTime > 0) shakeTime--;
+  if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - 0.04);
+}
+
+// 描画処理
+function draw() {
+  ctx.save();
+
+  // 画面揺れ適用
+  if (shakeTime > 0) {
+    const dx = (Math.random() - 0.5) * shakeIntensity;
+    const dy = (Math.random() - 0.5) * shakeIntensity;
+    ctx.translate(dx, dy);
+  }
+
+  // 1. 空の背景
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+  if (mole.feverTimer > 0) {
+    skyGrad.addColorStop(0, '#2b1d0e');
+    skyGrad.addColorStop(1, '#6e470b');
+  } else {
+    skyGrad.addColorStop(0, '#16213e');
+    skyGrad.addColorStop(1, '#2c3e50');
+  }
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, groundY);
+
+  // 雲描画
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  clouds.forEach(c => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 28 * c.s, 0, Math.PI * 2);
+    ctx.arc(c.x + 22 * c.s, c.y - 6 * c.s, 22 * c.s, 0, Math.PI * 2);
+    ctx.arc(c.x - 20 * c.s, c.y + 4 * c.s, 20 * c.s, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 2. カミナリ予告＆落雷描画
+  thunders.forEach(t => {
+    if (!t.struck) {
+      const ratio = 1 - (t.timer / t.maxTimer);
+      // 警告ゾーン
+      ctx.fillStyle = `rgba(255, 215, 0, ${0.1 + ratio * 0.25})`;
+      ctx.fillRect(t.x - t.width / 2, 0, t.width, height);
+
+      // 中心の点滅ライン
+      if (Math.floor(t.timer / 4) % 2 === 0) {
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 2 + ratio * 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(t.x, 0);
+        ctx.lineTo(t.x, height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 上空の雷雲アイコン
+      ctx.fillStyle = '#333';
+      ctx.beginPath();
+      ctx.arc(t.x, 45, 26, 0, Math.PI * 2);
+      ctx.arc(t.x - 20, 50, 18, 0, Math.PI * 2);
+      ctx.arc(t.x + 20, 50, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffd700';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡', t.x, 53);
+    } else {
+      // 落雷ビーム（地上から地中まで貫通！）
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(t.x - t.width * 0.4, 0, t.width * 0.8, height);
+      ctx.fillStyle = 'rgba(255, 230, 0, 0.6)';
+      ctx.fillRect(t.x - t.width * 0.7, 0, t.width * 1.4, height);
+
+      // ジグザグ稲妻
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(t.x, 0);
+      let curY = 0;
+      while (curY < height) {
+        curY += 35;
+        const offsetX = (Math.random() - 0.5) * 34;
+        ctx.lineTo(t.x + offsetX, curY);
+      }
+      ctx.stroke();
+    }
+  });
+
+  // 3. 地中の描画
+  const dirtGrad = ctx.createLinearGradient(0, groundY, 0, height);
+  dirtGrad.addColorStop(0, '#5c3a21');
+  dirtGrad.addColorStop(1, '#2b180a');
+  ctx.fillStyle = dirtGrad;
+  ctx.fillRect(0, groundY, width, height - groundY);
+
+  // 地表の草ライン
+  ctx.fillStyle = mole.feverTimer > 0 ? '#ffd700' : '#4e9a06';
+  ctx.fillRect(0, groundY - 4, width, 8);
+
+  // 4. 飛び出し衝撃波エフェクト
+  if (mole.popWaveTimer > 0) {
+    const waveRadius = (15 - mole.popWaveTimer) * 6;
+    ctx.strokeStyle = `rgba(77, 238, 234, ${mole.popWaveTimer / 14})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(mole.x, groundY, waveRadius, Math.PI, 0);
+    ctx.stroke();
+  }
+
+  // 5. モグラの描画
+  ctx.save();
+  ctx.translate(mole.x, mole.y);
+  ctx.scale(2 - mole.squash, mole.squash);
+
+  // 点滅（ダメージ無敵中）
+  if (mole.invincibleTimer > 0 && Math.floor(mole.invincibleTimer / 4) % 2 === 0) {
+    ctx.globalAlpha = 0.4;
+  }
+
+  // 帯電オーラ
+  if (mole.feverTimer > 0) {
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, mole.radius + 12 + Math.sin(frameCount * 0.5) * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // モグラ本体
+  ctx.fillStyle = mole.feverTimer > 0 ? '#ffb700' : '#6e472b';
+  ctx.beginPath();
+  ctx.arc(0, 0, mole.radius, Math.PI, 0);
+  ctx.lineTo(mole.radius, 14);
+  ctx.lineTo(-mole.radius, 14);
+  ctx.closePath();
+  ctx.fill();
+
+  // サングラス（帯電時）または通常目
+  if (mole.feverTimer > 0) {
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-16, -10, 13, 7);
+    ctx.fillRect(3, -10, 13, 7);
+    ctx.fillRect(-3, -8, 6, 2);
+  } else {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(-9, -6, 4, 0, Math.PI * 2);
+    ctx.arc(9, -6, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(-9, -6, 2, 0, Math.PI * 2);
+    ctx.arc(9, -6, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ピンクの鼻
+  ctx.fillStyle = '#ff7eb9';
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 7, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ヘルメット（地中潜行中）
+  if (mole.isUnderground) {
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(0, -10, 18, Math.PI, 0);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 酸素ゲージ（モグラの足元）
+  if (mole.isUnderground || mole.oxygen < 100) {
+    const barW = 54;
+    const barH = 7;
+    const bx = mole.x - barW / 2;
+    const by = mole.y + 24;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = mole.oxygen < 30 ? '#ff5e7e' : '#4deeea';
+    ctx.fillRect(bx, by, barW * (mole.oxygen / mole.maxOxygen), barH);
+  }
+
+  // 6. チクチク（トゲ玉）の描画
+  spikes.forEach(s => {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+
+    // トゲの描画
+    const spikeCount = 10;
+    ctx.fillStyle = s.isBouncy ? '#ff3366' : '#c0392b';
+    for (let i = 0; i < spikeCount; i++) {
+      const a = (i / spikeCount) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - 0.2) * (s.radius - 3), Math.sin(a - 0.2) * (s.radius - 3));
+      ctx.lineTo(Math.cos(a) * (s.radius + 8), Math.sin(a) * (s.radius + 8));
+      ctx.lineTo(Math.cos(a + 0.2) * (s.radius - 3), Math.sin(a + 0.2) * (s.radius - 3));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // コア部分
+    ctx.fillStyle = s.isBouncy ? '#590d22' : '#2c3e50';
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius - 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 怒り目
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(-7, -3, 5, 3);
+    ctx.fillRect(2, -3, 5, 3);
+
+    ctx.restore();
+  });
+
+  // 7. パーティクル描画
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 8. フローティングテキスト描画
+  floatingTexts.forEach(ft => {
+    ctx.font = `900 ${ft.size}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+
+  // 9. 画面フラッシュ
+  if (flashAlpha > 0) {
+    ctx.fillStyle = flashColor;
+    ctx.globalAlpha = flashAlpha;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// 初期背景描画用に一度loop開始
+loop();
+</script>
+</body>
+</html>
