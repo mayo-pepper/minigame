@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>チラ見モンブランゆでたまご</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #1c1917;
+    color: #fefce8;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100dvh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100%;
+    max-height: 850px;
+    background: #292524;
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .stat-box {
+    background: rgba(28, 25, 23, 0.85);
+    border: 2px solid #d97706;
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+  }
+  .stat-label {
+    font-size: 11px;
+    color: #fbbf24;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+  }
+  .stat-value {
+    font-size: 22px;
+    font-weight: 900;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  #meter-container {
+    width: 100%;
+    margin-top: 8px;
+    background: rgba(0,0,0,0.6);
+    border-radius: 999px;
+    height: 16px;
+    border: 2px solid #57534e;
+    overflow: hidden;
+    position: relative;
+  }
+  #meter-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #34d399, #fbbf24, #ef4444);
+    transition: width 0.05s linear;
+  }
+  #meter-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 10px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 1px 1px 2px #000;
+    white-space: nowrap;
+  }
+  #status-banner {
+    text-align: center;
+    font-size: 16px;
+    font-weight: 900;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(0,0,0,0.7);
+    color: #fde047;
+    align-self: center;
+    border: 1px solid rgba(253, 224, 71, 0.4);
+    transition: transform 0.15s, background-color 0.2s;
+  }
+  #controls-hint {
+    text-align: center;
+    background: rgba(28, 25, 23, 0.85);
+    border: 2px solid #78716c;
+    border-radius: 16px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  #controls-hint p {
+    font-size: 14px;
+    font-weight: bold;
+    color: #f5f5f4;
+  }
+  #controls-hint span {
+    font-size: 11px;
+    color: #a8a29e;
+  }
+  .overlay-screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(28, 25, 23, 0.92);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  .hidden {
+    display: none !important;
+  }
+  .title-badge {
+    background: #d97706;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1.3;
+    color: #fef08a;
+    text-shadow: 0 3px 0 #92400e;
+    margin-bottom: 16px;
+  }
+  .rule-card {
+    background: #292524;
+    border: 1px solid #57534e;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #e7e5e4;
+    width: 100%;
+  }
+  .rule-card li {
+    margin-bottom: 8px;
+    list-style: none;
+    padding-left: 1.4em;
+    position: relative;
+  }
+  .rule-card li::before {
+    content: "🌰";
+    position: absolute;
+    left: 0;
+  }
+  .rule-card li:nth-child(2)::before { content: "🥚"; }
+  .rule-card li:nth-child(3)::before { content: "👀"; }
+  .btn {
+    background: linear-gradient(180deg, #f59e0b, #d97706);
+    color: #fff;
+    border: none;
+    border-bottom: 4px solid #92400e;
+    border-radius: 16px;
+    padding: 16px 36px;
+    font-size: 20px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 15px rgba(217, 119, 6, 0.4);
+    transition: transform 0.1s;
+    width: 85%;
+  }
+  .btn:active {
+    transform: translateY(3px);
+    border-bottom-width: 1px;
+  }
+  .result-score {
+    font-size: 48px;
+    font-weight: 900;
+    color: #fbbf24;
+    margin: 8px 0;
+    text-shadow: 0 2px 10px rgba(251, 191, 36, 0.5);
+  }
+  .result-reason {
+    font-size: 18px;
+    font-weight: bold;
+    color: #f87171;
+    margin-bottom: 16px;
+  }
+  .result-comment {
+    background: #292524;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    color: #d6d3d1;
+    margin-bottom: 24px;
+    border: 1px solid #44403c;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="ui-layer">
+    <div>
+      <div class="hud-top">
+        <div class="stat-box" style="flex:1;">
+          <div class="stat-label">完成モンブラン</div>
+          <div class="stat-value"><span id="score-val">0</span> <span style="font-size:14px;">個</span></div>
+        </div>
+        <div class="stat-box" style="text-align:right;">
+          <div class="stat-label">ゆでたまご経過</div>
+          <div class="stat-value"><span id="time-val">0.0</span> <span style="font-size:14px;">秒</span></div>
+        </div>
+      </div>
+      <div id="meter-container">
+        <div id="meter-bar"></div>
+        <div id="meter-text">マロンクリーム絞り量: 0%</div>
+      </div>
+    </div>
+
+    <div id="status-banner">厨房は平和だ…</div>
+
+    <div id="controls-hint">
+      <p>👆 長押しで「チラ見＆マロン絞り」！</p>
+      <span>離すと「ゆでたまごのフリ」をして隠れる</span>
+    </div>
+  </div>
+
+  <!-- タイトル画面 -->
+  <div id="start-screen" class="overlay-screen">
+    <div class="title-badge">3単語アクション</div>
+    <h1>チラ見<br>モンブラン<br>ゆでたまご</h1>
+    <ul class="rule-card">
+      <li><strong>モンブラン</strong>：画面を<strong>長押し</strong>すると、コック帽から顔を出してマロンクリームを絞るぞ！100%で1個完成！</li>
+      <li><strong>ゆでたまご</strong>：指を<strong>離す</strong>とコック帽に引っ込み、完璧な「ゆでたまご」に擬態するぞ！</li>
+      <li><strong>チラ見</strong>：シェフが後ろを向く前兆（！マーク）が出たら即座に離せ！正体がバレるか、45秒でゆで上がると即終了！</li>
+    </ul>
+    <button class="btn" id="start-btn">厨房に潜入する</button>
+  </div>
+
+  <!-- リザルト画面 -->
+  <div id="result-screen" class="overlay-screen hidden">
+    <div class="title-badge" id="result-badge">潜入終了</div>
+    <div class="result-reason" id="result-reason">シェフに正体がバレた！</div>
+    <div style="font-size:14px; color:#a8a29e;">勝手に作ったモンブラン</div>
+    <div class="result-score"><span id="final-score">0</span>個</div>
+    <div class="result-comment" id="result-comment">ただの半熟たまごだった。</div>
+    <button class="btn" id="retry-btn">もう一度潜入する</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // --- Web Audio API サウンドエンジン ---
+  const AudioEngine = {
+    ctx: null,
+    bgmTimer: null,
+    isPlayingBgm: false,
+    step: 0,
+    init() {
+      if (!this.ctx) {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    },
+    playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+      if (slideFreq) {
+        osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + duration);
+    },
+    playPeek() {
+      this.playTone(320, 'sine', 0.12, 0.15, 640);
+    },
+    playHide() {
+      this.playTone(580, 'triangle', 0.1, 0.15, 240);
+    },
+    playSqueeze(progress) {
+      const baseFreq = 260 + progress * 3.5;
+      this.playTone(baseFreq, 'sine', 0.06, 0.06, baseFreq + 30);
+    },
+    playComplete() {
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((n, i) => {
+        setTimeout(() => this.playTone(n, 'triangle', 0.25, 0.18), i * 60);
+      });
+    },
+    playWarning() {
+      this.playTone(880, 'square', 0.08, 0.12);
+      setTimeout(() => this.playTone(880, 'square', 0.12, 0.12), 100);
+    },
+    playGlance() {
+      this.playTone(160, 'sawtooth', 0.2, 0.15, 110);
+    },
+    playCaught() {
+      this.playTone(300, 'sawtooth', 0.4, 0.25, 70);
+      setTimeout(() => this.playTone(210, 'square', 0.5, 0.25, 55), 120);
+    },
+    playBoiled() {
+      this.playTone(1318.5, 'sine', 0.8, 0.25);
+      this.playTone(2637.0, 'sine', 0.6, 0.1);
+    },
+    startBgm(getDangerLevel) {
+      this.stopBgm();
+      this.isPlayingBgm = true;
+      this.step = 0;
+      const bassLine = [130.81, 130.81, 164.81, 196.00, 174.61, 174.61, 146.83, 196.00];
+      const tick = () => {
+        if (!this.isPlayingBgm) return;
+        const danger = getDangerLevel();
+        const freq = bassLine[this.step % bassLine.length] * (danger ? 1.25 : 1.0);
+        this.playTone(freq, danger ? 'sawtooth' : 'triangle', 0.14, danger ? 0.07 : 0.05);
+        if (this.step % 2 === 1) {
+          this.playTone(freq * 2, 'sine', 0.08, 0.03);
+        }
+        this.step++;
+        const interval = danger ? 140 : 220;
+        this.bgmTimer = setTimeout(tick, interval);
+      };
+      tick();
+    },
+    stopBgm() {
+      this.isPlayingBgm = false;
+      if (this.bgmTimer) clearTimeout(this.bgmTimer);
+    }
+  };
+
+  // --- ゲーム状態管理 ---
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+
+  const scoreVal = document.getElementById('score-val');
+  const timeVal = document.getElementById('time-val');
+  const meterBar = document.getElementById('meter-bar');
+  const meterText = document.getElementById('meter-text');
+  const statusBanner = document.getElementById('status-banner');
+  const startScreen = document.getElementById('start-screen');
+  const resultScreen = document.getElementById('result-screen');
+
+  let width, height;
+  function resize() {
+    const rect = container.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const MAX_BOIL_TIME = 45.0;
+  let state = 'START';
+  let score = 0;
+  let elapsedTime = 0;
+  let creamProgress = 0;
+  let isHolding = false;
+  let playerPeekAmount = 0;
+  let squeezeSoundTimer = 0;
+
+  let chefState = 'COOKING';
+  let chefTimer = 2.5;
+  let chefTurnAnim = 0;
+  let chefSuspicion = 0;
+  let screenShake = 0;
+  let particles = [];
+  let floatingTexts = [];
+  let completedCakes = [];
+
+  function handlePressStart(e) {
+    if (e.cancelable) e.preventDefault();
+    if (state !== 'PLAYING') return;
+    if (!isHolding) {
+      isHolding = true;
+      AudioEngine.playPeek();
+    }
+  }
+  function handlePressEnd(e) {
+    if (e && e.cancelable) e.preventDefault();
+    if (isHolding) {
+      isHolding = false;
+      if (state === 'PLAYING') {
+        AudioEngine.playHide();
+      }
+    }
+  }
+
+  canvas.addEventListener('touchstart', handlePressStart, { passive: false });
+  canvas.addEventListener('touchend', handlePressEnd, { passive: false });
+  canvas.addEventListener('touchcancel', handlePressEnd, { passive: false });
+  canvas.addEventListener('mousedown', handlePressStart);
+  window.addEventListener('mouseup', handlePressEnd);
+
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('retry-btn').addEventListener('click', startGame);
+
+  function startGame() {
+    AudioEngine.init();
+    state = 'PLAYING';
+    score = 0;
+    elapsedTime = 0;
+    creamProgress = 0;
+    isHolding = false;
+    playerPeekAmount = 0;
+    chefState = 'COOKING';
+    chefTimer = 2.2;
+    chefTurnAnim = 0;
+    chefSuspicion = 0;
+    screenShake = 0;
+    particles = [];
+    floatingTexts = [];
+    completedCakes = [];
+
+    startScreen.classList.add('hidden');
+    resultScreen.classList.add('hidden');
+    updateUI();
+
+    AudioEngine.startBgm(() => chefState !== 'COOKING');
+  }
+
+  function endGame(reasonType) {
+    state = 'GAMEOVER';
+    isHolding = false;
+    AudioEngine.stopBgm();
+
+    const badge = document.getElementById('result-badge');
+    const reasonEl = document.getElementById('result-reason');
+    const finalScoreEl = document.getElementById('final-score');
+    const commentEl = document.getElementById('result-comment');
+
+    finalScoreEl.textContent = score;
+
+    if (reasonType === 'CAUGHT') {
+      AudioEngine.playCaught();
+      screenShake = 20;
+      badge.textContent = '御用！';
+      badge.style.background = '#dc2626';
+      reasonEl.textContent = 'シェフのチラ見で正体がバレた！';
+      reasonEl.style.color = '#f87171';
+      commentEl.textContent = score === 0
+        ? '1個も絞れずにただの「怪しい卵」として回収された…。'
+        : 'シェフ「なんでゆでたまごがマロンクリーム絞ってるんだ！？」';
+    } else {
+      AudioEngine.playBoiled();
+      badge.textContent = 'タイムアップ！';
+      badge.style.background = '#d97706';
+      reasonEl.textContent = 'お湯が沸騰！完熟ゆでたまごになった！';
+      reasonEl.style.color = '#fbbf24';
+      if (score >= 8) {
+        commentEl.textContent = '伝説のパティシエ卵！シェフよりモンブラン作りが上手い。';
+      } else if (score >= 4) {
+        commentEl.textContent = '見事な手さばき！完璧な半熟加減とモンブランを両立した。';
+      } else {
+        commentEl.textContent = '安全運転すぎてただの美味しいゆでたまごとして出荷された。';
+      }
+    }
+
+    setTimeout(() => {
+      resultScreen.classList.remove('hidden');
+    }, 650);
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 5;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        size: 4 + Math.random() * 5,
+        color,
+        life: 1.0
+      });
+    }
+  }
+
+  function spawnFloatingText(x, y, text, color = '#fde047') {
+    floatingTexts.push({
+      x, y,
+      text,
+      color,
+      life: 1.0
+    });
+  }
+
+  function updateUI() {
+    scoreVal.textContent = score;
+    const remaining = Math.max(0, MAX_BOIL_TIME - elapsedTime);
+    timeVal.textContent = remaining.toFixed(1);
+    const pct = Math.min(100, Math.floor(creamProgress));
+    meterBar.style.width = `${pct}%`;
+    meterText.textContent = `マロンクリーム絞り量: ${pct}%`;
+
+    if (chefState === 'COOKING') {
+      statusBanner.textContent = '👨‍🍳 シェフは調理中…今がチャンス！';
+      statusBanner.style.background = 'rgba(20, 83, 45, 0.85)';
+      statusBanner.style.color = '#86efac';
+      statusBanner.style.transform = 'scale(1)';
+    } else if (chefState === 'WARNING') {
+      statusBanner.textContent = '⚠️ 気配がする！隠れろ！！';
+      statusBanner.style.background = 'rgba(180, 83, 9, 0.95)';
+      statusBanner.style.color = '#fef08a';
+      statusBanner.style.transform = 'scale(1.08)';
+    } else if (chefState === 'LOOKING') {
+      statusBanner.textContent = '👁️ シェフがチラ見中！絶対動くな！';
+      statusBanner.style.background = 'rgba(153, 27, 27, 0.95)';
+      statusBanner.style.color = '#fecaca';
+      statusBanner.style.transform = 'scale(1.05)';
+    }
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    update(dt, now);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt, now) {
+    if (screenShake > 0) {
+      screenShake = Math.max(0, screenShake - dt * 45);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.25;
+      p.life -= dt * 1.8;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 45 * dt;
+      ft.life -= dt * 1.2;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    for (let i = completedCakes.length - 1; i >= 0; i--) {
+      completedCakes[i].x += 180 * dt;
+      if (completedCakes[i].x > width + 80) {
+        completedCakes.splice(i, 1);
+      }
+    }
+
+    if (state !== 'PLAYING') return;
+
+    elapsedTime += dt;
+    if (elapsedTime >= MAX_BOIL_TIME) {
+      elapsedTime = MAX_BOIL_TIME;
+      updateUI();
+      endGame('BOILED');
+      return;
+    }
+
+    const targetPeek = isHolding ? 1 : 0;
+    playerPeekAmount += (targetPeek - playerPeekAmount) * Math.min(1, dt * 18);
+
+    if (isHolding) {
+      const speed = 36 + Math.min(16, score * 1.5);
+      creamProgress += speed * dt;
+      squeezeSoundTimer += dt;
+      if (squeezeSoundTimer > 0.09) {
+        squeezeSoundTimer = 0;
+        AudioEngine.playSqueeze(creamProgress);
+      }
+
+      if (creamProgress >= 100) {
+        creamProgress = 0;
+        score++;
+        screenShake = 8;
+        AudioEngine.playComplete();
+        const cakeX = width * 0.5;
+        const cakeY = height * 0.67;
+        spawnParticles(cakeX, cakeY, '#fbbf24', 18);
+        spawnParticles(cakeX, cakeY, '#92400e', 12);
+        spawnFloatingText(cakeX, cakeY - 50, 'モンブラン完成！+1', '#fef08a');
+        completedCakes.push({ x: cakeX, y: cakeY });
+      }
+    }
+
+    chefTimer -= dt;
+    if (chefState === 'COOKING') {
+      chefTurnAnim += (0 - chefTurnAnim) * Math.min(1, dt * 10);
+      chefSuspicion = 0;
+      if (chefTimer <= 0) {
+        chefState = 'WARNING';
+        chefTimer = Math.max(0.42, 0.85 - score * 0.04);
+        AudioEngine.playWarning();
+      }
+    } else if (chefState === 'WARNING') {
+      chefSuspicion = Math.sin(now * 0.05) * 6;
+      if (chefTimer <= 0) {
+        chefState = 'LOOKING';
+        chefTimer = 1.0 + Math.random() * 1.1;
+        AudioEngine.playGlance();
+      }
+    } else if (chefState === 'LOOKING') {
+      chefTurnAnim += (1 - chefTurnAnim) * Math.min(1, dt * 22);
+      chefSuspicion = 0;
+      if (playerPeekAmount > 0.28) {
+        updateUI();
+        endGame('CAUGHT');
+        return;
+      }
+      if (chefTimer <= 0) {
+        chefState = 'COOKING';
+        chefTimer = Math.max(1.1, 2.4 - score * 0.08) + Math.random() * 1.2;
+      }
+    }
+
+    updateUI();
+  }
+
+  function draw(now) {
+    ctx.save();
+    if (screenShake > 0) {
+      const dx = (Math.random() - 0.5) * screenShake;
+      const dy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(dx, dy);
+    }
+
+    ctx.fillStyle = '#292524';
+    ctx.fillRect(0, 0, width, height);
+
+    const tileSize = 45;
+    ctx.strokeStyle = '#36312f';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < width; x += tileSize) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height * 0.65);
+      ctx.stroke();
+    }
+    for (let y = 0; y < height * 0.65; y += tileSize) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    if (chefState === 'LOOKING') {
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+      ctx.fillRect(0, 0, width, height);
+    } else if (chefState === 'WARNING') {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.1)';
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    drawChef(width * 0.5, height * 0.34);
+
+    const counterY = height * 0.56;
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(0, counterY, width, height - counterY);
+    ctx.fillStyle = '#78716c';
+    ctx.fillRect(0, counterY, width, 16);
+    ctx.fillStyle = '#44403c';
+    ctx.fillRect(0, counterY + 16, width, 6);
+
+    drawPot(width * 0.22, counterY + 45, now);
+
+    completedCakes.forEach(c => {
+      drawMontBlanc(c.x, c.y, 100);
+    });
+
+    const targetCakeX = width * 0.55;
+    const targetCakeY = counterY + 95;
+    drawMontBlanc(targetCakeX, targetCakeY, creamProgress);
+
+    drawPlayerEgg(width * 0.36, counterY + 85, targetCakeX, targetCakeY, now);
+
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    floatingTexts.forEach(ft => {
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.font = '900 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawChef(x, y) {
+    ctx.save();
+    const shakeX = chefState === 'WARNING' ? chefSuspicion : 0;
+    ctx.translate(x + shakeX, y);
+
+    ctx.fillStyle = '#f5f5f4';
+    ctx.beginPath();
+    ctx.roundRect(-65, 20, 130, 130, 30);
+    ctx.fill();
+    ctx.strokeStyle = '#d6d3d1';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fed7aa';
+    ctx.beginPath();
+    ctx.arc(0, -15, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-34, -85, 68, 45, 12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-22, -85, 22, 0, Math.PI * 2);
+    ctx.arc(0, -92, 26, 0, Math.PI * 2);
+    ctx.arc(22, -85, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (chefTurnAnim < 0.5) {
+      ctx.fillStyle = '#44403c';
+      ctx.beginPath();
+      ctx.arc(0, -15, 43, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.fill();
+      ctx.fillRect(-40, -18, 80, 28);
+    } else {
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-26, -26);
+      ctx.lineTo(-8, -18);
+      ctx.moveTo(26, -26);
+      ctx.lineTo(8, -18);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(-16, -12, 10, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(16, -12, 10, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(-16, -11, 4, 0, Math.PI * 2);
+      ctx.arc(16, -11, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#292524';
+      ctx.beginPath();
+      ctx.ellipse(-10, 6, 12, 5, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(10, 6, 12, 5, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (chefState === 'WARNING') {
+      ctx.font = '900 48px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 6;
+      ctx.strokeText('！', 65, -45);
+      ctx.fillText('！', 65, -45);
+    }
+
+    if (chefState === 'LOOKING') {
+      const grad = ctx.createLinearGradient(0, -10, 0, height * 0.5);
+      grad.addColorStop(0, 'rgba(239, 68, 68, 0.45)');
+      grad.addColorStop(1, 'rgba(239, 68, 68, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-20, -10);
+      ctx.lineTo(20, -10);
+      ctx.lineTo(180, height * 0.45);
+      ctx.lineTo(-180, height * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPot(x, y, now) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    const boilRatio = elapsedTime / MAX_BOIL_TIME;
+    const steamCount = 2 + Math.floor(boilRatio * 4);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.2 + boilRatio * 0.4})`;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < steamCount; i++) {
+      const offset = ((now * 0.03 + i * 25) % 40);
+      ctx.beginPath();
+      ctx.arc(-20 + i * 14, -30 - offset, 6, 0, Math.PI);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#a8a29e';
+    ctx.beginPath();
+    ctx.roundRect(-45, -20, 90, 50, [4, 4, 16, 16]);
+    ctx.fill();
+    ctx.strokeStyle = '#57534e';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = boilRatio > 0.8 ? '#fca5a5' : '#bae6fd';
+    ctx.fillRect(-42, -16, 84, 8);
+
+    ctx.restore();
+  }
+
+  function drawMontBlanc(x, y, progress) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = '#f5f5f4';
+    ctx.beginPath();
+    ctx.ellipse(0, 22, 54, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d6d3d1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.roundRect(-34, 6, 68, 16, 4);
+    ctx.fill();
+
+    const layers = Math.floor((progress / 100) * 6);
+    for (let i = 0; i < layers; i++) {
+      const layerW = 32 - i * 4.5;
+      const layerY = 2 - i * 7;
+      ctx.fillStyle = i % 2 === 0 ? '#92400e' : '#b45309';
+      ctx.beginPath();
+      ctx.roundRect(-layerW, layerY, layerW * 2, 8, 4);
+      ctx.fill();
+    }
+
+    if (progress >= 100) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(0, -40, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlayerEgg(x, y, targetX, targetY, now) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = '#e7e5e4';
+    ctx.beginPath();
+    ctx.ellipse(0, 26, 36, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const boilRatio = elapsedTime / MAX_BOIL_TIME;
+    ctx.fillStyle = boilRatio > 0.85 ? '#fecaca' : '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d6d3d1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (playerPeekAmount > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, playerPeekAmount * 1.3);
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 18, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath();
+      ctx.arc(-6, -6, 3, 0, Math.PI * 2);
+      ctx.arc(8, -6, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(1, -1, 5, 0.1, Math.PI - 0.1);
+      ctx.stroke();
+
+      const nozzleX = 24 + playerPeekAmount * 14;
+      const nozzleY = -6;
+      ctx.fillStyle = '#f5f5f4';
+      ctx.beginPath();
+      ctx.moveTo(10, -14);
+      ctx.lineTo(nozzleX, nozzleY);
+      ctx.lineTo(12, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      if (isHolding) {
+        const currentTopY = targetY - Math.floor((creamProgress / 100) * 6) * 7;
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(nozzleX, nozzleY);
+        const wave = Math.sin(now * 0.03) * 8;
+        ctx.quadraticCurveTo((nozzleX + (targetX - x)) * 0.5, nozzleY - 25, (targetX - x) + wave, currentTopY - y);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
