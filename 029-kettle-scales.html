@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ヤカン天秤 〜ぶら下がりサバイバル〜</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+  body {
+    background: #1a1a2e;
+    color: #fff;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 450px;
+    height: 100%;
+    max-height: 900px;
+    background: linear-gradient(180deg, #2d3250 0%, #424769 60%, #7077a1 100%);
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.6);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20px;
+  }
+  .top-hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .score-box {
+    background: rgba(0,0,0,0.45);
+    padding: 8px 16px;
+    border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .score-label { font-size: 11px; color: #f6b17a; font-weight: bold; }
+  .score-val { font-size: 26px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .boil-meter-wrap {
+    width: 140px;
+    background: rgba(0,0,0,0.5);
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .boil-label { font-size: 11px; font-weight: bold; display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .boil-bar-bg {
+    width: 100%; height: 12px; background: #222; border-radius: 6px; overflow: hidden;
+  }
+  #boil-bar {
+    width: 0%; height: 100%;
+    background: linear-gradient(90deg, #ffdd59, #ff5e57);
+    transition: width 0.05s linear;
+  }
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(15, 17, 30, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 30px;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  h1 {
+    font-size: 32px;
+    color: #f6b17a;
+    text-shadow: 0 4px 0 #b33939;
+    margin-bottom: 8px;
+    line-height: 1.2;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #dfe6e9;
+    margin-bottom: 24px;
+  }
+  .rules {
+    background: rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 15px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    margin-bottom: 28px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .rules b { color: #ffda79; }
+  button {
+    background: linear-gradient(180deg, #ff793f 0%, #cd6133 100%);
+    color: #fff;
+    border: none;
+    padding: 16px 48px;
+    font-size: 20px;
+    font-weight: 900;
+    border-radius: 50px;
+    box-shadow: 0 6px 0 #843b1e, 0 10px 20px rgba(0,0,0,0.4);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #843b1e;
+  }
+  #flash {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(255, 50, 50, 0.35);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .hint-bar {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: bold;
+    color: rgba(255,255,255,0.7);
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    padding-bottom: 10px;
+  }
+  #alert-text {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 28px;
+    font-weight: 900;
+    color: #ffdd59;
+    text-shadow: 0 4px 0 #c0392b, 0 0 15px rgba(255,0,0,0.8);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="canvas"></canvas>
+  <div id="flash"></div>
+  <div id="alert-text">沸騰注意!!</div>
+
+  <div id="ui-layer">
+    <div class="top-hud">
+      <div class="score-box">
+        <div class="score-label">TIME / SCORE</div>
+        <div class="score-val" id="score-val">0.0s</div>
+      </div>
+      <div class="boil-meter-wrap">
+        <div class="boil-label">
+          <span>♨ ヤカン圧</span>
+          <span id="boil-pct">0%</span>
+        </div>
+        <div class="boil-bar-bg">
+          <div id="boil-bar"></div>
+        </div>
+      </div>
+    </div>
+    <div class="hint-bar">
+      <span>◀ 左タップ：内側へ</span>
+      <span>外側へ：右タップ ▶</span>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1>ヤカン天秤<br>〜ぶら下がりサバイバル〜</h1>
+    <div class="subtitle">お題：ぶら下がり × 天秤 × ヤカン</div>
+    <div class="rules">
+      ・右のバーに<b>ぶら下がって</b>バランスを保て！<br>
+      ・画面の<b>左右長押し（またはタップ）</b>で重心を移動！<br>
+      ・左の<b>ヤカンが沸騰（100%）</b>すると蒸気を噴射し、天秤が激しく傾くぞ！<br>
+      ・傾き限界（±45°）を超えたら落下！
+    </div>
+    <button id="start-btn">スタート！</button>
+  </div>
+</div>
+
+<script>
+// --- Web Audio API サウンドエンジン ---
+const AudioEngine = {
+  ctx: null,
+  bgmInterval: null,
+  whistleOsc: null,
+  whistleGain: null,
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  playTone(freq, type, duration, vol=0.1, slideFreq=null) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slideFreq) {
+      osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  },
+  startWhistle() {
+    if (!this.ctx || this.whistleOsc) return;
+    this.whistleOsc = this.ctx.createOscillator();
+    this.whistleGain = this.ctx.createGain();
+    this.whistleOsc.type = 'sine';
+    this.whistleOsc.frequency.setValueAtTime(1600, this.ctx.currentTime);
+    this.whistleGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+    this.whistleOsc.connect(this.whistleGain);
+    this.whistleGain.connect(this.ctx.destination);
+    this.whistleOsc.start();
+  },
+  updateWhistle(ratio) {
+    if (!this.whistleOsc || !this.whistleGain) return;
+    if (ratio > 0.65) {
+      const intensity = (ratio - 0.65) / 0.35;
+      this.whistleGain.gain.setTargetAtTime(intensity * 0.08, this.ctx.currentTime, 0.05);
+      this.whistleOsc.frequency.setTargetAtTime(1600 + intensity * 700 + Math.sin(Date.now()/30)*50, this.ctx.currentTime, 0.05);
+    } else {
+      this.whistleGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05);
+    }
+  },
+  stopWhistle() {
+    if (this.whistleOsc) {
+      try { this.whistleOsc.stop(); } catch(e){}
+      this.whistleOsc = null;
+      this.whistleGain = null;
+    }
+  },
+  playSteamBlast() {
+    if (!this.ctx) return;
+    // ノイズで蒸気爆発音
+    const bufferSize = this.ctx.sampleRate * 0.6;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1200, this.ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(300, this.ctx.currentTime + 0.6);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.6);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start();
+    // 衝撃の低音
+    this.playTone(150, 'sawtooth', 0.4, 0.25, 40);
+  },
+  playGameOver() {
+    this.stopWhistle();
+    this.playTone(300, 'square', 0.15, 0.15, 200);
+    setTimeout(() => this.playTone(220, 'square', 0.2, 0.15, 100), 150);
+    setTimeout(() => this.playTone(120, 'sawtooth', 0.5, 0.2, 40), 320);
+  },
+  startBGM() {
+    this.stopBGM();
+    let step = 0;
+    const bassLine = [130.81, 130.81, 164.81, 196.00, 146.83, 146.83, 196.00, 164.81];
+    this.bgmInterval = setInterval(() => {
+      if (state !== 'PLAYING') return;
+      const freq = bassLine[step % bassLine.length];
+      this.playTone(freq, 'triangle', 0.18, 0.06);
+      if (step % 2 === 1) this.playTone(freq * 2, 'sine', 0.08, 0.02);
+      step++;
+    }, 240);
+  },
+  stopBGM() {
+    if (this.bgmInterval) {
+      clearInterval(this.bgmInterval);
+      this.bgmInterval = null;
+    }
+  }
+};
+
+// --- ゲーム本体 ---
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const scoreVal = document.getElementById('score-val');
+const boilBar = document.getElementById('boil-bar');
+const boilPct = document.getElementById('boil-pct');
+const flashEl = document.getElementById('flash');
+const alertText = document.getElementById('alert-text');
+
+let width, height;
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width * window.devicePixelRatio;
+  canvas.height = height * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let state = 'TITLE'; // TITLE, PLAYING, GAMEOVER
+let time = 0;
+let lastTime = 0;
+let shakeTime = 0;
+let shakeMag = 0;
+
+// 天秤の物理変数
+let angle = 0; // ラジアン (正＝右下がり、負＝左下がり)
+let angleVel = 0;
+const maxAngle = 45 * Math.PI / 180; // 45度でゲームオーバー
+
+// プレイヤー（右側のぶら下がり位置: 0=内側, 1=外側）
+let playerPos = 0.5;
+let playerVel = 0;
+let swingAngle = 0; // ぶら下がりキャラの揺れ
+let swingVel = 0;
+
+// ヤカン（左側）
+let boilProgress = 0; // 0 〜 100
+let boilRate = 16; // 秒間上昇量
+let kettleBounce = 0;
+let kettleShake = 0;
+let blastCount = 0;
+
+// パーティクル（蒸気・汗）
+let particles = [];
+
+// 入力
+let inputLeft = false;
+let inputRight = false;
+
+function handleInputStart(x) {
+  if (state !== 'PLAYING') return;
+  if (x < width / 2) { inputLeft = true; inputRight = false; }
+  else { inputRight = true; inputLeft = false; }
+}
+function handleInputEnd() {
+  inputLeft = false;
+  inputRight = false;
+}
+
+container.addEventListener('touchstart', (e) => {
+  if (e.target.tagName === 'BUTTON') return;
+  e.preventDefault();
+  handleInputStart(e.touches[0].clientX - container.getBoundingClientRect().left);
+}, { passive: false });
+container.addEventListener('touchmove', (e) => {
+  if (e.target.tagName === 'BUTTON') return;
+  e.preventDefault();
+  handleInputStart(e.touches[0].clientX - container.getBoundingClientRect().left);
+}, { passive: false });
+container.addEventListener('touchend', handleInputEnd);
+container.addEventListener('mousedown', (e) => {
+  if (e.target.tagName === 'BUTTON') return;
+  handleInputStart(e.clientX - container.getBoundingClientRect().left);
+});
+window.addEventListener('mouseup', handleInputEnd);
+
+// キーボード対応（PCテスト用）
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') inputLeft = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') inputRight = true;
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') inputLeft = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') inputRight = false;
+});
+
+function showAlert(msg, color='#ffdd59') {
+  alertText.textContent = msg;
+  alertText.style.color = color;
+  alertText.style.opacity = '1';
+  alertText.style.transform = 'translateX(-50%) scale(1.2)';
+  setTimeout(() => {
+    alertText.style.transition = 'all 0.4s';
+    alertText.style.opacity = '0';
+    alertText.style.transform = 'translateX(-50%) scale(0.9)';
+  }, 600);
+}
+
+function triggerShake(mag, dur) {
+  shakeMag = mag;
+  shakeTime = dur;
+}
+
+function triggerFlash() {
+  flashEl.style.opacity = '1';
+  setTimeout(() => { flashEl.style.opacity = '0'; }, 120);
+}
+
+function spawnSteam(x, y, count, isBlast=false) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y + (Math.random() - 0.5) * 10,
+      vx: isBlast ? (Math.random() - 0.5) * 260 : (Math.random() - 0.5) * 40,
+      vy: isBlast ? -150 - Math.random() * 250 : -40 - Math.random() * 60,
+      r: isBlast ? 8 + Math.random() * 14 : 4 + Math.random() * 8,
+      life: 1.0,
+      decay: isBlast ? 1.5 + Math.random() : 1.0 + Math.random(),
+      color: isBlast ? '#ffffff' : 'rgba(255,255,255,0.6)'
+    });
+  }
+}
+
+function startGame() {
+  AudioEngine.init();
+  AudioEngine.startBGM();
+  AudioEngine.startWhistle();
+
+  state = 'PLAYING';
+  time = 0;
+  angle = 0.05;
+  angleVel = 0;
+  playerPos = 0.5;
+  playerVel = 0;
+  swingAngle = 0;
+  swingVel = 0;
+  boilProgress = 0;
+  boilRate = 16;
+  blastCount = 0;
+  particles = [];
+  inputLeft = false;
+  inputRight = false;
+
+  overlay.style.display = 'none';
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function gameOver() {
+  state = 'GAMEOVER';
+  AudioEngine.playGameOver();
+  AudioEngine.stopBGM();
+  triggerShake(18, 0.5);
+  triggerFlash();
+
+  setTimeout(() => {
+    overlay.innerHTML = `
+      <h1 style="color:#ff5e57;">落下!!</h1>
+      <div class="subtitle">あなたは <b>${time.toFixed(1)}秒</b> 耐え抜いた！</div>
+      <div class="rules" style="text-align:center;">
+        ヤカン噴射回数：<b>${blastCount}回</b><br>
+        ${time > 20 ? '神バランスの達人！' : time > 10 ? 'ナイスぶら下がり！' : 'ヤカンの反動に気をつけて！'}
+      </div>
+      <button id="retry-btn">もう一回！</button>
+    `;
+    overlay.style.display = 'flex';
+    document.getElementById('retry-btn').addEventListener('click', startGame);
+  }, 500);
+}
+
+startBtn.addEventListener('click', startGame);
+
+function update(dt) {
+  if (state !== 'PLAYING') return;
+
+  time += dt;
+  scoreVal.textContent = time.toFixed(1) + 's';
+
+  // プレイヤー移動（ぶら下がりの重心移動）
+  const moveForce = 2.8;
+  if (inputLeft) playerVel -= moveForce * dt;
+  if (inputRight) playerVel += moveForce * dt;
+  playerVel *= Math.pow(0.08, dt); // 摩擦
+  playerPos += playerVel * dt;
+  if (playerPos < 0.08) { playerPos = 0.08; playerVel = 0; }
+  if (playerPos > 0.96) { playerPos = 0.96; playerVel = 0; }
+
+  // キャラの振り子揺れ（慣性）
+  const targetSwing = -playerVel * 0.4 - angleVel * 0.3;
+  swingVel += (targetSwing - swingAngle) * 25 * dt;
+  swingVel *= Math.pow(0.2, dt);
+  swingAngle += swingVel * dt;
+
+  // ヤカンの沸騰処理
+  boilRate = 16 + Math.min(20, time * 0.5); // 時間経過で沸騰が早くなる
+  boilProgress += boilRate * dt;
+  AudioEngine.updateWhistle(boilProgress / 100);
+
+  if (boilProgress > 70) {
+    kettleShake = (boilProgress - 70) * 0.15;
+    if (Math.random() < 0.3) {
+      const armLen = width * 0.38;
+      const cx = width / 2;
+      const cy = height * 0.52;
+      const lx = cx - Math.cos(angle) * armLen;
+      const ly = cy - Math.sin(angle) * armLen - 35;
+      spawnSteam(lx + 15, ly - 10, 1, false);
+    }
+  } else {
+    kettleShake = 0;
+  }
+
+  // 沸騰爆発（蒸気噴射）!!
+  if (boilProgress >= 100) {
+    boilProgress = 0;
+    blastCount++;
+    AudioEngine.playSteamBlast();
+    triggerShake(14, 0.35);
+    triggerFlash();
+    showAlert('ブシューッ!!', '#ff5e57');
+    kettleBounce = 22;
+
+    // ヤカンが噴射した反動で左皿が下に沈み、天秤に激しい回転力を与える！
+    const blastPower = 0.9 + Math.random() * 0.7;
+    // 左が沈む（angleは負の方向へ加速）→ その後反発で右へ揺り返す
+    angleVel -= blastPower;
+
+    const armLen = width * 0.38;
+    const cx = width / 2;
+    const cy = height * 0.52;
+    const lx = cx - Math.cos(angle) * armLen;
+    const ly = cy - Math.sin(angle) * armLen - 30;
+    spawnSteam(lx + 10, ly - 15, 22, true);
+  }
+
+  kettleBounce *= Math.pow(0.01, dt);
+
+  boilBar.style.width = Math.min(100, boilProgress) + '%';
+  boilPct.textContent = Math.floor(boilProgress) + '%';
+
+  // 天秤のトルク計算
+  // 左側ヤカンの重み（0.5付近で均衡するように調整）
+  const leftWeight = 0.52 + Math.sin(time * 1.8) * 0.08;
+  // 右側プレイヤーの重み（playerPosが大きいほど右に強く傾く）
+  const rightTorque = playerPos;
+  const netTorque = (rightTorque - leftWeight) * 2.2;
+
+  // 不安定さ（少しの角度でさらに傾こうとする）
+  const gravityUnbalance = Math.sin(angle) * 0.55;
+
+  // ランダムな風揺れ
+  const wind = Math.sin(time * 0.9) * Math.cos(time * 2.1) * 0.15;
+
+  angleVel += (netTorque + gravityUnbalance + wind) * dt;
+  angleVel *= Math.pow(0.35, dt); // ダンピング
+  angle += angleVel * dt;
+
+  // ゲームオーバー判定
+  if (Math.abs(angle) >= maxAngle) {
+    gameOver();
+  }
+
+  // パーティクル更新
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.r += 15 * dt;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (shakeTime > 0) {
+    shakeTime -= dt;
+  }
+}
+
+function draw() {
+  ctx.save();
+  // 画面揺れ
+  if (shakeTime > 0) {
+    const sx = (Math.random() - 0.5) * shakeMag;
+    const sy = (Math.random() - 0.5) * shakeMag;
+    ctx.translate(sx, sy);
+  }
+
+  ctx.clearRect(-20, -20, width + 40, height + 40);
+
+  const cx = width / 2;
+  const cy = height * 0.52;
+  const armLen = width * 0.38;
+
+  // 危険角度の背景ガイド弧
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(255, 94, 87, 0.25)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(0, 0, armLen, -maxAngle, maxAngle);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, armLen, Math.PI - maxAngle, Math.PI + maxAngle);
+  ctx.stroke();
+  ctx.restore();
+
+  // 天秤の支柱（土台）
+  ctx.fillStyle = '#1e272e';
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, height);
+  ctx.lineTo(cx - 10, cy);
+  ctx.lineTo(cx + 10, cy);
+  ctx.lineTo(cx + 28, height);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#808e9b';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 天秤のバー（回転）
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  // バー本体
+  ctx.fillStyle = '#d2dae2';
+  ctx.fillRect(-armLen - 15, -7, (armLen + 15) * 2, 14);
+  ctx.strokeStyle = '#485460';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-armLen - 15, -7, (armLen + 15) * 2, 14);
+
+  // 目盛り（右側プレイヤー用）
+  ctx.strokeStyle = '#485460';
+  for (let i = 1; i <= 4; i++) {
+    const mx = armLen * (i / 4);
+    ctx.beginPath();
+    ctx.moveTo(mx, -7);
+    ctx.lineTo(mx, 7);
+    ctx.stroke();
+  }
+
+  // --- 左側：ヤカン ---
+  const kx = -armLen;
+  const ky = -7;
+  // 皿
+  ctx.fillStyle = '#808e9b';
+  ctx.beginPath();
+  ctx.ellipse(kx, ky, 36, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(kx + (Math.random()-0.5)*kettleShake, ky - kettleBounce);
+  // ヤカン本体（沸騰度で赤くなる）
+  const redVal = Math.floor(180 + (boilProgress / 100) * 75);
+  const greenVal = Math.floor(180 - (boilProgress / 100) * 140);
+  const blueVal = Math.floor(190 - (boilProgress / 100) * 150);
+  ctx.fillStyle = `rgb(${redVal}, ${greenVal}, ${blueVal})`;
+  ctx.beginPath();
+  ctx.arc(0, -24, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#2d3436';
+  ctx.stroke();
+  // 注ぎ口
+  ctx.beginPath();
+  ctx.moveTo(18, -22);
+  ctx.lineTo(36, -42);
+  ctx.lineTo(28, -46);
+  ctx.lineTo(14, -30);
+  ctx.fill();
+  ctx.stroke();
+  // 取っ手
+  ctx.beginPath();
+  ctx.arc(0, -34, 18, Math.PI, 0, false);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#2d3436';
+  ctx.stroke();
+  // 蓋
+  ctx.fillStyle = '#2d3436';
+  ctx.beginPath();
+  ctx.arc(0, -48, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // --- 右側：ぶら下がりキャラ ---
+  const px = armLen * playerPos;
+  const py = 7;
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-angle + swingAngle); // 重力方向＋揺れ
+
+  // 手（バーを掴む）
+  ctx.fillStyle = '#ffda79';
+  ctx.beginPath();
+  ctx.arc(-8, 0, 5, 0, Math.PI * 2);
+  ctx.arc(8, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 腕
+  ctx.strokeStyle = '#ffda79';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-8, 2);
+  ctx.lineTo(-6, 28);
+  ctx.moveTo(8, 2);
+  ctx.lineTo(6, 28);
+  ctx.stroke();
+
+  // 体
+  ctx.fillStyle = '#0fbcf9';
+  ctx.beginPath();
+  ctx.roundRect(-12, 26, 24, 30, 8);
+  ctx.fill();
+
+  // 頭
+  ctx.fillStyle = '#ffda79';
+  ctx.beginPath();
+  ctx.arc(0, 18, 12, 0, Math.PI * 2);
+  ctx.fill();
+  // 焦った顔
+  ctx.fillStyle = '#1e272e';
+  const isDanger = Math.abs(angle) > maxAngle * 0.65;
+  if (isDanger) {
+    // 焦り顔 > <
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 15); ctx.lineTo(-3, 18); ctx.lineTo(-6, 21);
+    ctx.moveTo(6, 15); ctx.lineTo(3, 18); ctx.lineTo(6, 21);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 24, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(-4, 17, 2, 0, Math.PI * 2);
+    ctx.arc(4, 17, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 22, 3, 0, Math.PI);
+    ctx.stroke();
+  }
+
+  // 足
+  ctx.strokeStyle = '#1e272e';
+  ctx.lineWidth = 5;
+  const legKick = Math.sin(time * (isDanger ? 18 : 6)) * 6;
+  ctx.beginPath();
+  ctx.moveTo(-6, 56);
+  ctx.lineTo(-8 + legKick, 76);
+  ctx.moveTo(6, 56);
+  ctx.lineTo(8 - legKick, 76);
+  ctx.stroke();
+
+  ctx.restore();
+  ctx.restore();
+
+  // 中央支点の金具
+  ctx.fillStyle = '#f6b17a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#2d3436';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // パーティクル描画（蒸気）
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 傾きインジケーター（画面下部）
+  const deg = Math.round(angle * 180 / Math.PI);
+  ctx.fillStyle = Math.abs(angle) > maxAngle * 0.7 ? '#ff5e57' : 'rgba(255,255,255,0.6)';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`傾き: ${deg > 0 ? '+' : ''}${deg}° / ±45°`, cx, height - 42);
+
+  ctx.restore();
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  if (state === 'PLAYING') {
+    requestAnimationFrame(loop);
+  }
+}
+
+// 初期フレーム描画
+draw();
+</script>
+</body>
+</html>
