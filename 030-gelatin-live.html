@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ぷるぷるライブ！〜予約席のゼラチン推し〜</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #120824; color: #fff; font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    overflow: hidden; display: flex; justify-content: center; align-items: center;
+  }
+  #game-wrap {
+    position: relative; width: 100%; max-width: 450px; height: 100%; max-height: 900px;
+    background: linear-gradient(180deg, #1b0a3c 0%, #0d051d 100%);
+    overflow: hidden; box-shadow: 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* UIオーバーレイ */
+  #hud {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-box {
+    background: rgba(0, 0, 0, 0.55); border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 12px; padding: 6px 12px; text-align: center;
+  }
+  .label { font-size: 10px; color: #ffeb3b; font-weight: bold; letter-spacing: 1px; }
+  .val { font-size: 20px; font-weight: 900; line-height: 1.1; }
+  #combo-badge {
+    position: absolute; top: 75px; left: 50%; transform: translateX(-50%);
+    font-size: 24px; font-weight: 900; color: #ff4081; text-shadow: 0 0 12px #ff4081;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 10;
+  }
+
+  /* ペンライト色ボタン */
+  #controls {
+    position: absolute; bottom: 16px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; gap: 8px; z-index: 20;
+  }
+  .pen-btn {
+    flex: 1; height: 64px; border: 3px solid rgba(255,255,255,0.6);
+    border-radius: 16px; font-size: 13px; font-weight: 900; color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8); cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5); transition: transform 0.08s;
+  }
+  .pen-btn:active, .pen-btn.active { transform: scale(0.92); border-color: #fff; }
+  #btn-pink { background: linear-gradient(135deg, #ff4081, #c51162); }
+  #btn-cyan { background: linear-gradient(135deg, #00e5ff, #0091ea); }
+  #btn-yellow { background: linear-gradient(135deg, #ffea00, #ff9100); color: #222; text-shadow: none; }
+
+  /* タイトル / リザルト画面 */
+  .overlay {
+    position: absolute; inset: 0; background: rgba(12, 4, 28, 0.88);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 24px; text-align: center; z-index: 30;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 28px; margin: 0 0 8px; color: #fff;
+    text-shadow: 0 0 15px #ff4081, 0 0 30px #00e5ff; line-height: 1.3;
+  }
+  .sub { font-size: 13px; color: #ffd54f; margin-bottom: 18px; font-weight: bold; }
+  .rule-box {
+    background: rgba(255,255,255,0.08); border-radius: 14px; padding: 14px;
+    font-size: 13px; line-height: 1.6; text-align: left; margin-bottom: 24px;
+    border: 1px solid rgba(255,255,255,0.2); width: 100%;
+  }
+  .rule-box b { color: #00e5ff; }
+  .start-btn {
+    padding: 16px 40px; font-size: 20px; font-weight: 900; color: #fff;
+    background: linear-gradient(90deg, #ff4081, #ff9100); border: none;
+    border-radius: 30px; box-shadow: 0 0 20px rgba(255,64,129,0.7);
+    cursor: pointer; animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">
+      <div class="label">SCORE</div>
+      <div class="val" id="score-val">0</div>
+    </div>
+    <div class="hud-box">
+      <div class="label">TIME</div>
+      <div class="val" id="time-val">45</div>
+    </div>
+    <div class="hud-box">
+      <div class="label">予約確定</div>
+      <div class="val" id="res-val">0</div>
+    </div>
+  </div>
+  <div id="combo-badge"></div>
+
+  <div id="controls">
+    <button class="pen-btn" id="btn-pink" data-color="0">ピンク<br>左へ弾く</button>
+    <button class="pen-btn" id="btn-cyan" data-color="1">シアン<br>中央ジャンプ</button>
+    <button class="pen-btn" id="btn-yellow" data-color="2">イエロー<br>右へ弾く</button>
+  </div>
+
+  <!-- タイトル -->
+  <div id="title-screen" class="overlay">
+    <h1>ぷるぷるライブ！<br>〜予約席のゼラチン推し〜</h1>
+    <div class="sub">【ゼラチン × ペンライト × 予約】</div>
+    <div class="rule-box">
+      1. <b>ゼラチン</b>がステージでぷるぷる跳ねる！<br>
+      2. 下の<b>ペンライト</b>を押して、光を当てて跳ねさせよう！<br>
+      3. <b>予約席</b>と同じ色のペンライトでゼラチンを着席させると<b>予約確定！</b><br>
+      4. 連続確定で<b>FEVERタイム</b>突入！
+    </div>
+    <button class="start-btn" id="start-btn">ライブ開始！</button>
+  </div>
+
+  <!-- リザルト -->
+  <div id="result-screen" class="overlay hidden">
+    <h1>ライブ終了！</h1>
+    <div class="sub" id="rank-text">伝説のゼラチン推し！</div>
+    <div class="rule-box" style="text-align:center; font-size:18px;">
+      スコア：<b id="final-score">0</b><br>
+      予約確定数：<b id="final-res">0</b> 席<br>
+      最大コンボ：<b id="final-combo">0</b>
+    </div>
+    <button class="start-btn" id="retry-btn">もう一回アンコール！</button>
+  </div>
+</div>
+
+<script>
+// ==== Web Audio API 簡易シンセ & BGM ====
+let audioCtx = null;
+let bgmTimer = null;
+let beatCount = 0;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, type, duration, vol = 0.12, slide = 0) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if (slide !== 0) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), audioCtx.currentTime + duration);
+  }
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function sfxBoing(colorIdx) {
+  const base = [320, 420, 520][colorIdx];
+  playTone(base, 'sine', 0.18, 0.18, 180);
+  playTone(base * 0.5, 'triangle', 0.12, 0.1, -60);
+}
+
+function sfxReserve(fever) {
+  const notes = fever ? [523, 659, 784, 1046] : [523, 659, 784];
+  notes.forEach((n, i) => {
+    setTimeout(() => playTone(n, 'square', 0.12, 0.08), i * 50);
+  });
+}
+
+function sfxMiss() {
+  playTone(180, 'sawtooth', 0.25, 0.12, -80);
+}
+
+function startBGM() {
+  stopBGM();
+  const bassNotes = [110, 110, 130.8, 146.8];
+  const step = () => {
+    if (!isPlaying) return;
+    const isFever = combo >= 5;
+    const bpmMs = isFever ? 210 : 280;
+    const b = beatCount % 4;
+    // キック
+    playTone(b % 2 === 0 ? 120 : 80, 'sine', 0.09, 0.15, -60);
+    // ベース
+    playTone(bassNotes[Math.floor(beatCount / 4) % 4], 'triangle', 0.15, 0.08);
+    // ハイハット風
+    if (b % 2 === 1 || isFever) {
+      playTone(900 + Math.random() * 400, 'square', 0.03, 0.025);
+    }
+    beatCount++;
+    bgmTimer = setTimeout(step, bpmMs);
+  };
+  step();
+}
+
+function stopBGM() {
+  if (bgmTimer) clearTimeout(bgmTimer);
+  bgmTimer = null;
+}
+
+// ==== ゲーム定数・状態 ====
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const COLORS = ['#ff4081', '#00e5ff', '#ffea00'];
+const COLOR_NAMES = ['PINK', 'CYAN', 'YELLOW'];
+
+let W = 400, H = 700;
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  W = canvas.width = rect.width;
+  H = canvas.height = rect.height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+let isPlaying = false;
+let score = 0;
+let timeLeft = 45;
+let reservedCount = 0;
+let combo = 0;
+let maxCombo = 0;
+let shake = 0;
+let flashAlpha = 0;
+let flashColor = '#fff';
+let activePen = 0;
+let penFlash = 0;
+let lastTime = 0;
+let timerAcc = 0;
+
+// ゼラチン本体
+const gel = {
+  x: 0, y: 0, vx: 0, vy: 0, r: 38,
+  colorIdx: 0,
+  squashX: 1, squashY: 1, // ぷるぷる変形
+  wobble: 0
+};
+
+// 予約席リスト
+let seats = [];
+// パーティクル・ポップテキスト
+let particles = [];
+let popTexts = [];
+
+function spawnSeat() {
+  const lane = Math.floor(Math.random() * 3); // 0:左, 1:中, 2:右
+  const colorIdx = Math.floor(Math.random() * 3);
+  const y = 130 + Math.random() * (H * 0.34);
+  const x = W * (0.2 + lane * 0.3);
+  seats.push({
+    x, y, w: 92, h: 64, colorIdx,
+    life: 6.5, maxLife: 6.5,
+    pulse: Math.random() * 6
+  });
+}
+
+function addPop(text, x, y, color = '#fff') {
+  popTexts.push({ text, x, y, color, vy: -70, life: 0.9 });
+}
+
+function addParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 80 + Math.random() * 200;
+    particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r: 4 + Math.random() * 6, color, life: 0.5 + Math.random() * 0.3
+    });
+  }
+}
+
+function resetGame() {
+  score = 0;
+  timeLeft = 45;
+  reservedCount = 0;
+  combo = 0;
+  maxCombo = 0;
+  shake = 0;
+  flashAlpha = 0;
+  timerAcc = 0;
+  seats = [];
+  particles = [];
+  popTexts = [];
+
+  gel.x = W / 2;
+  gel.y = H * 0.62;
+  gel.vx = 0;
+  gel.vy = -250;
+  gel.colorIdx = 0;
+  gel.squashX = 1;
+  gel.squashY = 1;
+
+  spawnSeat();
+  spawnSeat();
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById('score-val').textContent = score;
+  document.getElementById('time-val').textContent = Math.max(0, Math.ceil(timeLeft));
+  document.getElementById('res-val').textContent = reservedCount;
+  const badge = document.getElementById('combo-badge');
+  if (combo >= 2) {
+    badge.textContent = combo >= 5 ? `🔥 FEVER! ${combo} COMBO` : `${combo} COMBO!`;
+    badge.style.opacity = '1';
+  } else {
+    badge.style.opacity = '0';
+  }
+}
+
+// ==== ペンライト操作 ====
+function triggerPen(colorIdx) {
+  if (!isPlaying) return;
+  initAudio();
+  activePen = colorIdx;
+  penFlash = 1.0;
+  gel.colorIdx = colorIdx;
+
+  // ゼラチンをペンライトの方向へバウンドさせる
+  const pushX = colorIdx === 0 ? -240 : colorIdx === 2 ? 240 : (W / 2 - gel.x) * 2.2;
+  gel.vx = gel.vx * 0.3 + pushX;
+  gel.vy = -520;
+  gel.squashX = 0.68;
+  gel.squashY = 1.38;
+  gel.wobble = 1.0;
+
+  shake = Math.max(shake, 4);
+  sfxBoing(colorIdx);
+  addParticles(gel.x, gel.y + 20, COLORS[colorIdx], 6);
+
+  // ボタン演出
+  document.querySelectorAll('.pen-btn').forEach((b, i) => {
+    b.classList.toggle('active', i === colorIdx);
+    setTimeout(() => b.classList.remove('active'), 100);
+  });
+}
+
+document.querySelectorAll('.pen-btn').forEach(btn => {
+  const c = parseInt(btn.dataset.color);
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerPen(c);
+  });
+});
+
+// 画面タップでも操作可能
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isPlaying) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  if (x < W / 3) triggerPen(0);
+  else if (x < (W * 2) / 3) triggerPen(1);
+  else triggerPen(2);
+});
+
+// ==== ゲームループ ====
+function update(dt) {
+  if (!isPlaying) return;
+
+  // 時間経過
+  timeLeft -= dt;
+  timerAcc += dt;
+  if (timeLeft <= 0) {
+    endGame();
+    return;
+  }
+  updateHUD();
+
+  // ゼラチン物理
+  gel.vy += 1100 * dt; // 重力
+  gel.x += gel.vx * dt;
+  gel.y += gel.vy * dt;
+
+  // 左右壁バウンド
+  if (gel.x < gel.r + 12) {
+    gel.x = gel.r + 12;
+    gel.vx = Math.abs(gel.vx) * 0.85;
+    gel.squashX = 0.72; gel.squashY = 1.28;
+  } else if (gel.x > W - gel.r - 12) {
+    gel.x = W - gel.r - 12;
+    gel.vx = -Math.abs(gel.vx) * 0.85;
+    gel.squashX = 0.72; gel.squashY = 1.28;
+  }
+
+  // 天井バウンド
+  if (gel.y < gel.r + 65) {
+    gel.y = gel.r + 65;
+    gel.vy = Math.abs(gel.vy) * 0.6;
+  }
+
+  // ステージ床（ボタンの上あたり）バウンド
+  const floorY = H - 110;
+  if (gel.y > floorY - gel.r) {
+    gel.y = floorY - gel.r;
+    gel.vy = -440; // 自動でぷるんと跳ねる
+    gel.vx *= 0.82;
+    gel.squashX = 1.38;
+    gel.squashY = 0.65;
+    gel.wobble = 0.9;
+  }
+
+  // ぷるぷる復元
+  gel.squashX += (1 - gel.squashX) * Math.min(1, dt * 12);
+  gel.squashY += (1 - gel.squashY) * Math.min(1, dt * 12);
+  gel.wobble = Math.max(0, gel.wobble - dt * 2.5);
+  penFlash = Math.max(0, penFlash - dt * 4);
+  shake = Math.max(0, shake - dt * 28);
+  flashAlpha = Math.max(0, flashAlpha - dt * 3);
+
+  // 予約席の更新・当たり判定
+  if (seats.length < 2 && Math.random() < dt * 2.2) spawnSeat();
+
+  for (let i = seats.length - 1; i >= 0; i--) {
+    const s = seats[i];
+    s.life -= dt;
+    s.pulse += dt * 6;
+
+    // 当たり判定
+    const dx = Math.abs(gel.x - s.x);
+    const dy = Math.abs(gel.y - s.y);
+    if (dx < s.w / 2 + gel.r * 0.7 && dy < s.h / 2 + gel.r * 0.7) {
+      if (gel.colorIdx === s.colorIdx) {
+        // 予約確定！
+        combo++;
+        if (combo > maxCombo) maxCombo = combo;
+        reservedCount++;
+        const fever = combo >= 5;
+        const pts = (fever ? 300 : 150) + combo * 30;
+        score += pts;
+        shake = fever ? 12 : 7;
+        flashColor = COLORS[s.colorIdx];
+        flashAlpha = 0.35;
+        sfxReserve(fever);
+        addParticles(s.x, s.y, COLORS[s.colorIdx], 22);
+        addPop(fever ? `予約確定！+${pts}` : `OK! +${pts}`, s.x, s.y - 20, '#ffeb3b');
+        gel.vy = Math.min(gel.vy, -280);
+        seats.splice(i, 1);
+        spawnSeat();
+        continue;
+      } else {
+        // 色違いで弾かれる
+        if (s.cooldown === undefined || s.cooldown <= 0) {
+          s.cooldown = 0.35;
+          combo = 0;
+          shake = 6;
+          sfxMiss();
+          addPop('色チガイ！', s.x, s.y - 18, '#ff5252');
+          gel.vy = 220;
+        }
+      }
+    }
+    if (s.cooldown > 0) s.cooldown -= dt;
+
+    if (s.life <= 0) {
+      seats.splice(i, 1);
+      combo = 0;
+      addPop('予約キャンセル', s.x, s.y, '#aaa');
+    }
+  }
+
+  // パーティクル
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 300 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  // ポップテキスト
+  for (let i = popTexts.length - 1; i >= 0; i--) {
+    const t = popTexts[i];
+    t.y += t.vy * dt;
+    t.life -= dt;
+    if (t.life <= 0) popTexts.splice(i, 1);
+  }
+}
+
+function draw() {
+  ctx.save();
+  // 画面揺れ
+  if (shake > 0) {
+    ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+  }
+
+  // 背景
+  const isFever = combo >= 5;
+  ctx.fillStyle = isFever ? '#2c0b3a' : '#120824';
+  ctx.fillRect(0, 0, W, H);
+
+  // ペンライトの光線（サーチライト風）
+  if (penFlash > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = penFlash * 0.32;
+    ctx.fillStyle = COLORS[activePen];
+    ctx.beginPath();
+    const baseX = activePen === 0 ? W * 0.18 : activePen === 1 ? W * 0.5 : W * 0.82;
+    ctx.moveTo(baseX - 30, H - 80);
+    ctx.lineTo(baseX + 30, H - 80);
+    ctx.lineTo(gel.x + 80, gel.y - 60);
+    ctx.lineTo(gel.x - 80, gel.y - 60);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ステージ床ライン
+  const floorY = H - 110;
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(16, floorY);
+  ctx.lineTo(W - 16, floorY);
+  ctx.stroke();
+
+  // 予約席の描画
+  seats.forEach(s => {
+    const ratio = Math.max(0, s.life / s.maxLife);
+    const scale = 1 + Math.sin(s.pulse) * 0.04;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.scale(scale, scale);
+
+    // 枠
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.strokeStyle = COLORS[s.colorIdx];
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(-s.w / 2, -s.h / 2, s.w, s.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // 残り時間バー
+    ctx.fillStyle = COLORS[s.colorIdx];
+    ctx.fillRect(-s.w / 2 + 8, s.h / 2 - 10, (s.w - 16) * ratio, 5);
+
+    // ラベル
+    ctx.fillStyle = COLORS[s.colorIdx];
+    ctx.font = '900 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('【予約席】', 0, -6);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(COLOR_NAMES[s.colorIdx], 0, 12);
+    ctx.restore();
+  });
+
+  // ゼラチン本体の描画
+  ctx.save();
+  ctx.translate(gel.x, gel.y);
+  const wSin = Math.sin(performance.now() * 0.025) * gel.wobble * 0.1;
+  ctx.scale(gel.squashX + wSin, gel.squashY - wSin);
+
+  // ぷるぷる半透明ボディ
+  ctx.fillStyle = COLORS[gel.colorIdx];
+  ctx.globalAlpha = 0.88;
+  ctx.beginPath();
+  ctx.arc(0, 0, gel.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 光沢ハイライト
+  ctx.globalAlpha = 0.65;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.ellipse(-gel.r * 0.3, -gel.r * 0.32, gel.r * 0.25, gel.r * 0.13, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 顔（推しゼラチン）
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#120824';
+  ctx.beginPath();
+  ctx.arc(-11, -2, 5, 0, Math.PI * 2);
+  ctx.arc(11, -2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#120824';
+  ctx.beginPath();
+  ctx.arc(0, 6, 8, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.stroke();
+  ctx.restore();
+
+  // パーティクル
+  particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // ポップテキスト
+  popTexts.forEach(t => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, t.life);
+    ctx.font = '900 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.strokeText(t.text, t.x, t.y);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, t.x, t.y);
+    ctx.restore();
+  });
+
+  // 画面フラッシュ
+  if (flashAlpha > 0) {
+    ctx.fillStyle = flashColor;
+    ctx.globalAlpha = flashAlpha;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  ctx.restore();
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  if (isPlaying) requestAnimationFrame(loop);
+}
+
+function startGame() {
+  initAudio();
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.add('hidden');
+  isPlaying = true;
+  resetGame();
+  startBGM();
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function endGame() {
+  isPlaying = false;
+  stopBGM();
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('final-res').textContent = reservedCount;
+  document.getElementById('final-combo').textContent = maxCombo;
+  let rank = '見習いゼラチン推し';
+  if (score >= 4000) rank = '伝説のぷるぷる最前予約民！';
+  else if (score >= 2200) rank = 'ガチ勢のVIP予約マスター！';
+  else if (score >= 1000) rank = '中堅ペンライト職人';
+  document.getElementById('rank-text').textContent = rank;
+  document.getElementById('result-screen').classList.remove('hidden');
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('retry-btn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
