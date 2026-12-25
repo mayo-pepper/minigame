@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>聖夜のぬるマヨ・クリスマス</title>
+<style>
+  :root {
+    --bg-night: #12211e;
+    --xmas-red: #d63031;
+    --xmas-gold: #fdcb6e;
+    --mayo-color: #fff3b0;
+    --mayo-border: #e6c675;
+    --cold-blue: #74b9ff;
+    --hot-red: #ff7675;
+    --nurui-green: #55efc4;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--bg-night);
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+
+  #game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #0b1614 0%, #1e372f 65%, #3b1c1c 100%);
+    overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* UI Overlays */
+  .ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px;
+  }
+
+  /* Top HUD */
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .stat-box {
+    background: rgba(0, 0, 0, 0.55);
+    border: 2px solid var(--xmas-gold);
+    border-radius: 12px;
+    padding: 6px 12px;
+    text-align: center;
+    min-width: 85px;
+    backdrop-filter: blur(4px);
+  }
+
+  .stat-label {
+    font-size: 10px;
+    color: var(--xmas-gold);
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+
+  .stat-value {
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.1;
+  }
+
+  /* Temperature Meter (NURUI Gauge) */
+  .temp-container {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 240px;
+    background: rgba(0,0,0,0.7);
+    border: 3px solid #fff;
+    border-radius: 20px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+  }
+
+  .temp-label-top {
+    position: absolute;
+    top: -22px;
+    font-size: 10px;
+    font-weight: bold;
+    color: var(--hot-red);
+    white-space: nowrap;
+  }
+  .temp-label-bottom {
+    position: absolute;
+    bottom: -22px;
+    font-size: 10px;
+    font-weight: bold;
+    color: var(--cold-blue);
+    white-space: nowrap;
+  }
+  .temp-nurui-zone {
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    bottom: 35%;
+    height: 30%;
+    border: 2px dashed var(--nurui-green);
+    background: rgba(85, 239, 196, 0.22);
+    border-radius: 8px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .temp-nurui-text {
+    font-size: 9px;
+    font-weight: 900;
+    color: var(--nurui-green);
+    writing-mode: vertical-rl;
+    text-shadow: 0 1px 2px #000;
+  }
+
+  .temp-bar-bg {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #222;
+  }
+
+  #temp-fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 50%;
+    background: linear-gradient(0deg, var(--cold-blue) 0%, var(--nurui-green) 50%, var(--hot-red) 100%);
+    transition: height 0.05s linear;
+  }
+
+  #temp-marker {
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    height: 4px;
+    background: #fff;
+    bottom: 50%;
+    box-shadow: 0 0 6px #fff;
+    z-index: 3;
+  }
+
+  .status-badge {
+    position: absolute;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 16px;
+    font-weight: 900;
+    padding: 4px 16px;
+    border-radius: 20px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    transition: transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .badge-nurui {
+    background: rgba(0, 184, 148, 0.9);
+    border: 2px solid #55efc4;
+    color: #fff;
+  }
+  .badge-cold {
+    background: rgba(9, 132, 227, 0.9);
+    border: 2px solid #74b9ff;
+    color: #fff;
+  }
+  .badge-hot {
+    background: rgba(214, 48, 49, 0.9);
+    border: 2px solid #ff7675;
+    color: #fff;
+  }
+
+  /* Bottom Hint */
+  .hud-bottom {
+    text-align: center;
+    font-size: 13px;
+    font-weight: bold;
+    color: rgba(255,255,255,0.85);
+    text-shadow: 0 2px 4px #000;
+    margin-bottom: 6px;
+  }
+
+  /* Screens (Title / GameOver) */
+  .screen-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(10, 20, 18, 0.88);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    text-align: center;
+    z-index: 20;
+    pointer-events: auto;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  .title-main {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--mayo-color);
+    text-shadow: 0 3px 0 var(--xmas-red), 0 6px 15px rgba(0,0,0,0.8);
+    margin: 0 0 8px 0;
+    line-height: 1.2;
+  }
+
+  .title-sub {
+    font-size: 14px;
+    color: var(--nurui-green);
+    font-weight: bold;
+    margin-bottom: 20px;
+    background: rgba(85,239,196,0.15);
+    padding: 4px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--nurui-green);
+  }
+
+  .rule-box {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 14px;
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: left;
+    margin-bottom: 24px;
+    max-width: 320px;
+  }
+
+  .rule-box b {
+    color: var(--xmas-gold);
+  }
+
+  .btn-start {
+    background: linear-gradient(180deg, #ff7675 0%, #d63031 100%);
+    color: #fff;
+    border: 3px solid var(--xmas-gold);
+    border-radius: 30px;
+    padding: 14px 40px;
+    font-size: 20px;
+    font-weight: 900;
+    box-shadow: 0 6px 0 #8a1919, 0 10px 20px rgba(0,0,0,0.5);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .btn-start:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #8a1919;
+  }
+
+  .result-score {
+    font-size: 46px;
+    font-weight: 900;
+    color: var(--xmas-gold);
+    margin: 8px 0;
+    text-shadow: 0 3px 0 #000;
+  }
+
+  .result-rank {
+    font-size: 18px;
+    font-weight: bold;
+    color: var(--nurui-green);
+    margin-bottom: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div class="ui-layer" id="hud">
+    <div class="hud-top">
+      <div class="stat-box">
+        <div class="stat-label">SCORE</div>
+        <div class="stat-value" id="score-val">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">TIME</div>
+        <div class="stat-value" id="time-val">45</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">COMBO</div>
+        <div class="stat-value" id="combo-val">0</div>
+      </div>
+    </div>
+
+    <div id="temp-status" class="status-badge badge-nurui">絶妙にぬるい！(36℃)</div>
+
+    <div class="temp-container">
+      <div class="temp-label-top">分離(熱)</div>
+      <div class="temp-nurui-zone">
+        <div class="temp-nurui-text">ぬるい</div>
+      </div>
+      <div class="temp-bar-bg">
+        <div id="temp-fill"></div>
+      </div>
+      <div id="temp-marker"></div>
+      <div class="temp-label-bottom">固まる(冷)</div>
+    </div>
+
+    <div class="hud-bottom">
+      画面長押しでマヨ発射！<br>温度を「ぬるい」ゾーンに保て！
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div class="screen-overlay" id="title-screen">
+    <h1 class="title-main">🎄聖夜の<br>ぬるマヨ・クリスマス</h1>
+    <div class="title-sub">クリスマス × ぬるい × マヨネーズ</div>
+    <div class="rule-box">
+      ・画面を<b>長押し</b>するとマヨネーズが発射されます。<br>
+      ・流れてくる<b>クリスマス料理やプレゼント</b>をマヨ漬けにしましょう！<br>
+      ・長押しし続けると摩擦熱で<b>「分離(熱)」</b>し、離しすぎると<b>「固まる(冷)」</b>ので要注意。<br>
+      ・絶妙な<b>「ぬるい(32〜40℃)」</b>をキープすると、スコア＆コンボが爆伸びします！
+    </div>
+    <button class="btn-start" id="btn-start">聖夜を開始する</button>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div class="screen-overlay hidden" id="gameover-screen">
+    <h2 class="title-main">メリー・ぬるマス！</h2>
+    <div class="stat-label">最終マヨスコア</div>
+    <div class="result-score" id="final-score">0</div>
+    <div class="result-rank" id="final-rank">評価：ただのマヨ好き</div>
+    <button class="btn-start" id="btn-retry">もう一回かける</button>
+  </div>
+</div>
+
+<script>
+// --- Web Audio API Synthesizer ---
+const AudioEngine = {
+  ctx: null,
+  bgmInterval: null,
+  isPlaying: false,
+  noteIdx: 0,
+  // Jingle Bells inspired playful synth loop
+  melody: [
+    329.63, 329.63, 329.63, 0,
+    329.63, 329.63, 329.63, 0,
+    329.63, 392.00, 261.63, 293.66, 329.63, 0, 0, 0,
+    349.23, 349.23, 349.23, 349.23,
+    349.23, 329.63, 329.63, 329.63,
+    329.63, 293.66, 293.66, 329.63, 293.66, 0, 392.00, 0
+  ],
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+  startBGM() {
+    this.init();
+    if (this.bgmInterval) clearInterval(this.bgmInterval);
+    this.isPlaying = true;
+    this.noteIdx = 0;
+    this.bgmInterval = setInterval(() => {
+      if (!this.isPlaying) return;
+      const freq = this.melody[this.noteIdx % this.melody.length];
+      if (freq > 0) {
+        this.playTone(freq, 'triangle', 0.14, 0.06);
+      }
+      // Subtle bass pulse
+      if (this.noteIdx % 4 === 0) {
+        this.playTone(130.81, 'sine', 0.15, 0.08);
+      }
+      this.noteIdx++;
+    }, 180);
+  },
+  stopBGM() {
+    this.isPlaying = false;
+    if (this.bgmInterval) {
+      clearInterval(this.bgmInterval);
+      this.bgmInterval = null;
+    }
+  },
+  playTone(freq, type, duration, vol = 0.1) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  },
+  playMayoSquirt(tempState) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    if (tempState === 'nurui') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220 + Math.random() * 60, this.ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(110, this.ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+    } else if (tempState === 'cold') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(90, this.ctx.currentTime);
+      gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(480 + Math.random() * 120, this.ctx.currentTime);
+      gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.08);
+  },
+  playHit(isNurui) {
+    if (isNurui) {
+      this.playTone(587.33, 'sine', 0.12, 0.12);
+      setTimeout(() => this.playTone(880, 'sine', 0.15, 0.1), 50);
+    } else {
+      this.playTone(220, 'triangle', 0.1, 0.1);
+    }
+  },
+  playClear() {
+    this.playTone(523.25, 'triangle', 0.15, 0.15);
+    setTimeout(() => this.playTone(659.25, 'triangle', 0.15, 0.15), 80);
+    setTimeout(() => this.playTone(783.99, 'triangle', 0.25, 0.18), 160);
+  }
+};
+
+// --- Game State & Setup ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+
+let width, height;
+function resize() {
+  width = container.clientWidth;
+  height = container.clientHeight;
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// DOM Elements
+const scoreEl = document.getElementById('score-val');
+const timeEl = document.getElementById('time-val');
+const comboEl = document.getElementById('combo-val');
+const tempFill = document.getElementById('temp-fill');
+const tempMarker = document.getElementById('temp-marker');
+const tempStatus = document.getElementById('temp-status');
+const titleScreen = document.getElementById('title-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const finalScoreEl = document.getElementById('final-score');
+const finalRankEl = document.getElementById('final-rank');
+
+// Variables
+let gameActive = false;
+let score = 0;
+let timeLeft = 45;
+let combo = 0;
+let temp = 50; // 0 (cold) to 100 (hot). Nurui is 35 to 65
+let isPressing = false;
+let pointerX = width / 2;
+let shakeTime = 0;
+let shakeIntensity = 0;
+let lastTime = 0;
+let spawnTimer = 0;
+let squirtTimer = 0;
+
+// Entities
+let snows = [];
+let mayoDrops = [];
+let targets = [];
+let popups = [];
+
+const ITEM_TYPES = [
+  { emoji: '🍗', name: 'チキン', hp: 3, pts: 150, radius: 34 },
+  { emoji: '🎄', name: 'ツリー', hp: 4, pts: 200, radius: 38 },
+  { emoji: '🎁', name: 'プレゼント', hp: 2, pts: 120, radius: 30 },
+  { emoji: '🎅', name: 'サンタ', hp: 5, pts: 300, radius: 40 },
+  { emoji: '🎂', name: 'ケーキ', hp: 6, pts: 450, radius: 44 }
+];
+
+// Initialize Snow
+for (let i = 0; i < 35; i++) {
+  snows.push({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    r: Math.random() * 3 + 1,
+    speed: Math.random() * 1.2 + 0.5,
+    drift: Math.random() * 0.6 - 0.3
+  });
+}
+
+// Input Handling
+function updatePointer(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  pointerX = Math.max(40, Math.min(width - 40, clientX - rect.left));
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!gameActive) return;
+  isPressing = true;
+  updatePointer(e);
+  AudioEngine.init();
+});
+window.addEventListener('pointermove', (e) => {
+  if (!gameActive) return;
+  updatePointer(e);
+});
+window.addEventListener('pointerup', () => {
+  isPressing = false;
+});
+window.addEventListener('pointercancel', () => {
+  isPressing = false;
+});
+
+// Start / Retry Buttons
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-retry').addEventListener('click', startGame);
+
+function startGame() {
+  score = 0;
+  timeLeft = 45;
+  combo = 0;
+  temp = 50; // Start perfectly nurui
+  mayoDrops = [];
+  targets = [];
+  popups = [];
+  isPressing = false;
+  gameActive = true;
+  spawnTimer = 0.5;
+  lastTime = performance.now();
+
+  titleScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  updateHUD();
+  AudioEngine.startBGM();
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameActive = false;
+  AudioEngine.stopBGM();
+  finalScoreEl.textContent = score.toLocaleString();
+  let rank = '評価：カピカピのマヨネーズ';
+  if (score >= 8000) rank = '評価：聖夜のぬるマヨ神 🎅✨';
+  else if (score >= 5000) rank = '評価：伝説のマヨサンタ 🍗';
+  else if (score >= 2500) rank = '評価：絶妙なぬる温度職人 👌';
+  else if (score >= 1000) rank = '評価：ちょい冷えマヨ見習い';
+  finalRankEl.textContent = rank;
+  gameoverScreen.classList.remove('hidden');
+}
+
+function getTempState() {
+  if (temp < 35) return 'cold';
+  if (temp > 65) return 'hot';
+  return 'nurui';
+}
+
+function getTempCelsius() {
+  // Map 0-100 to 10°C - 62°C (so 50 is 36°C = human body temp / nurui!)
+  return Math.round(10 + (temp / 100) * 52);
+}
+
+function updateHUD() {
+  scoreEl.textContent = score.toLocaleString();
+  timeEl.textContent = Math.max(0, Math.ceil(timeLeft));
+  comboEl.textContent = combo;
+
+  tempFill.style.height = temp + '%';
+  tempMarker.style.bottom = temp + '%';
+
+  const state = getTempState();
+  const deg = getTempCelsius();
+  if (state === 'nurui') {
+    tempStatus.textContent = `絶妙にぬるい！(${deg}℃)`;
+    tempStatus.className = 'status-badge badge-nurui';
+  } else if (state === 'cold') {
+    tempStatus.textContent = `冷えすぎ！固まってる(${deg}℃)`;
+    tempStatus.className = 'status-badge badge-cold';
+  } else {
+    tempStatus.textContent = `熱すぎ！油が分離した(${deg}℃)`;
+    tempStatus.className = 'status-badge badge-hot';
+  }
+}
+
+function addShake(intensity, time) {
+  shakeIntensity = intensity;
+  shakeTime = time;
+}
+
+function addPopup(x, y, text, color) {
+  popups.push({ x, y, text, color, life: 1.0, vy: -1.8 });
+}
+
+function spawnTarget() {
+  const type = ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
+  const fromLeft = Math.random() < 0.5;
+  const speed = (70 + Math.random() * 80) * (fromLeft ? 1 : -1);
+  targets.push({
+    x: fromLeft ? -50 : width + 50,
+    y: height * 0.24 + Math.random() * (height * 0.34),
+    vx: speed,
+    emoji: type.emoji,
+    name: type.name,
+    hp: type.hp,
+    maxHp: type.hp,
+    pts: type.pts,
+    radius: type.radius,
+    mayoLevel: 0,
+    scale: 1
+  });
+}
+
+// Main Loop
+function gameLoop(now) {
+  if (!gameActive) return;
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // Timer
+  timeLeft -= dt;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    updateHUD();
+    endGame();
+    return;
+  }
+
+  // Temperature Logic
+  if (isPressing) {
+    temp = Math.min(100, temp + 36 * dt); // Squirting heats it up
+  } else {
+    temp = Math.max(0, temp - 26 * dt); // Idle cools it down (cold winter night)
+  }
+
+  const tempState = getTempState();
+
+  // Squirt Mayo
+  if (isPressing) {
+    squirtTimer -= dt;
+    if (squirtTimer <= 0) {
+      squirtTimer = tempState === 'cold' ? 0.14 : (tempState === 'hot' ? 0.05 : 0.065);
+      const spread = tempState === 'hot' ? 28 : 8;
+      mayoDrops.push({
+        x: pointerX + (Math.random() - 0.5) * spread,
+        y: height - 95,
+        vx: (Math.random() - 0.5) * (tempState === 'hot' ? 140 : 45),
+        vy: tempState === 'cold' ? -360 : (tempState === 'hot' ? -680 : -620),
+        r: tempState === 'cold' ? 11 : (tempState === 'hot' ? 5 : 9),
+        state: tempState,
+        color: tempState === 'hot' ? '#f9e79f' : (tempState === 'cold' ? '#e8e4c9' : '#fff3b0')
+      });
+      AudioEngine.playMayoSquirt(tempState);
+    }
+  }
+
+  // Spawn Targets
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnTarget();
+    spawnTimer = 0.85 + Math.random() * 0.7;
+  }
+
+  // Update Mayo Drops
+  for (let i = mayoDrops.length - 1; i >= 0; i--) {
+    const d = mayoDrops[i];
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.vy += 120 * dt; // slight gravity
+
+    let hit = false;
+    for (let j = targets.length - 1; j >= 0; j--) {
+      const t = targets[j];
+      const dist = Math.hypot(d.x - t.x, d.y - t.y);
+      if (dist < t.radius + d.r) {
+        hit = true;
+        t.mayoLevel += 1;
+        t.scale = 1.25;
+        if (d.state === 'nurui') {
+          combo++;
+          const gain = 20 + combo * 2;
+          score += gain;
+          AudioEngine.playHit(true);
+          addPopup(t.x, t.y - 25, `ぬる旨! +${gain}`, '#55efc4');
+        } else {
+          combo = 0;
+          score += 5;
+          AudioEngine.playHit(false);
+          addPopup(t.x, t.y - 25, d.state === 'cold' ? 'ボテッ!' : '分離っ!', d.state === 'cold' ? '#74b9ff' : '#ff7675');
+        }
+
+        if (t.mayoLevel >= t.maxHp) {
+          const bonus = t.pts * (d.state === 'nurui' ? 2 : 1);
+          score += bonus;
+          AudioEngine.playClear();
+          addShake(d.state === 'nurui' ? 8 : 4, 0.2);
+          addPopup(t.x, t.y, `マヨ漬け完了! +${bonus}`, '#fdcb6e');
+          targets.splice(j, 1);
+        }
+        break;
+      }
+    }
+
+    if (hit || d.y < -30 || d.y > height + 30) {
+      mayoDrops.splice(i, 1);
+    }
+  }
+
+  // Update Targets
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const t = targets[i];
+    t.x += t.vx * dt;
+    t.scale += (1 - t.scale) * 0.2;
+    if (t.x < -80 || t.x > width + 80) {
+      targets.splice(i, 1);
+    }
+  }
+
+  // Update Snow
+  snows.forEach(s => {
+    s.y += s.speed;
+    s.x += s.drift;
+    if (s.y > height) { s.y = -5; s.x = Math.random() * width; }
+    if (s.x < 0) s.x = width;
+    if (s.x > width) s.x = 0;
+  });
+
+  // Update Popups
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    p.y += p.vy;
+    p.life -= dt * 1.4;
+    if (p.life <= 0) popups.splice(i, 1);
+  }
+
+  updateHUD();
+  draw(tempState);
+  requestAnimationFrame(gameLoop);
+}
+
+function draw(tempState) {
+  ctx.save();
+
+  // Screen Shake
+  if (shakeTime > 0) {
+    shakeTime -= 0.016;
+    const dx = (Math.random() - 0.5) * shakeIntensity * 2;
+    const dy = (Math.random() - 0.5) * shakeIntensity * 2;
+    ctx.translate(dx, dy);
+  }
+
+  ctx.clearRect(0, 0, width, height);
+
+  // Draw Snow
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+  snows.forEach(s => {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Draw Targets
+  targets.forEach(t => {
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.scale(t.scale, t.scale);
+
+    ctx.font = `${t.radius * 1.8}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(t.emoji, 0, 0);
+
+    // Mayo splat overlay based on mayoLevel
+    if (t.mayoLevel > 0) {
+      const ratio = Math.min(1, t.mayoLevel / t.maxHp);
+      ctx.fillStyle = 'rgba(255, 243, 176, 0.85)';
+      ctx.beginPath();
+      ctx.arc(0, 6, t.radius * 0.7 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-8, -4, t.radius * 0.35 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Small gauge above target
+    const gw = 48;
+    const gh = 6;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(-gw/2, -t.radius - 14, gw, gh);
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(-gw/2, -t.radius - 14, gw * (t.mayoLevel / t.maxHp), gh);
+
+    ctx.restore();
+  });
+
+  // Draw Mayo Drops
+  mayoDrops.forEach(d => {
+    ctx.fillStyle = d.color;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Draw Mayo Bottle at bottom
+  ctx.save();
+  ctx.translate(pointerX, height - 60);
+  const squeeze = isPressing ? 0.88 : 1;
+  ctx.scale(squeeze, isPressing ? 1.08 : 1);
+
+  // Red Cap Nozzle
+  ctx.fillStyle = '#d63031';
+  ctx.beginPath();
+  ctx.moveTo(-12, -26);
+  ctx.lineTo(12, -26);
+  ctx.lineTo(4, -44);
+  ctx.lineTo(-4, -44);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottle Body
+  ctx.fillStyle = tempState === 'nurui' ? '#fff3b0' : (tempState === 'cold' ? '#dfe6e9' : '#fab1a0');
+  ctx.strokeStyle = '#e6c675';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(-24, -26, 48, 70, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Label
+  ctx.fillStyle = '#d63031';
+  ctx.fillRect(-20, 0, 40, 26);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('マヨ', 0, 17);
+
+  ctx.restore();
+
+  // Draw Popups
+  popups.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.font = '900 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+</script>
+</body>
+</html>
